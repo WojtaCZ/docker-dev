@@ -272,15 +272,18 @@ check() {
             fi
             mkdir -p "$STATE/brief" "$STATE/report"; rm -f "$none"; brief "$1" > "$file"
             env -u TMUX tmux set-option -p -t "$pane" @sha "$SHA"
-            # A session of its own, without the writer's work notes. The shell keeps the pane open afterwards.
-            env -u TMUX tmux respawn-pane -k -t "$pane" -c "$TOP" -e LAND_CHECK_SHA="$SHA" -e DEV_NOTES=0 -e DEV_TRAIL=0 \
+            # A session of its own, without the writer's work notes. In the window's folder, like the writer:
+            # another folder would stop it at Claude's "Trust this folder?" question. The shell keeps the pane open afterwards.
+            env -u TMUX tmux respawn-pane -k -t "$pane" -c "$(env -u TMUX tmux display -p -t "$pane" '#{@dir}')" -e LAND_CHECK_SHA="$SHA" -e DEV_NOTES=0 -e DEV_TRAIL=0 \
                 "${LAND_CHECKER_CMD:-claude --agent checker --model sonnet --permission-mode auto} \"\$(cat $(printf %q "$file"))\"; touch $(printf %q "$none"); exec bash" \
                 || refuse "could not start the checker in its pane"
             say "checker started on $SHA"
         fi
         end=$((SECONDS + ${LAND_CHECK_TIMEOUT:-570}))
         while [ ! -e "$STATE/verdict/$SHA" ] && [ ! -e "$none" ]; do
-            [ "$SECONDS" -lt "$end" ] || { echo "land: the checker is still working. Run the same 'land check' again to keep waiting"; exit 4; }
+            [ "$SECONDS" -lt "$end" ] || {
+                echo "Its pane shows:"; env -u TMUX tmux capture-pane -p -t "$pane" | grep -v '^ *$' | tail -n 8
+                echo "land: no verdict yet. If the pane asks a question, tell the user; otherwise run the same 'land check' again"; exit 4; }
             sleep 1
         done
         [ -e "$STATE/verdict/$SHA" ] || refuse "the checker stopped without a verdict. Run 'land check' once more; if that fails too, report to the user"

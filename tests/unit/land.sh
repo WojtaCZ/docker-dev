@@ -78,6 +78,9 @@ VERDICT: $1 $2" '{type:"assistant",message:{content:[{type:"tool_use",name:"Suba
     echo '{"type":"user","message":{"content":"x"}}' >> "$T/transcript.jsonl"
     jq -n --arg t "$T/transcript.jsonl" '{hook_event_name:"SubagentStop",agent_type:"checker",last_assistant_message:"Done.",agent_transcript_path:$t}' | land hook
 }
+fresh "$CFG"; land verify >/dev/null 2>&1
+jq -n --arg m "VERDICT: PASS $(sha)" '{hook_event_name:"Stop",last_assistant_message:$m}' | land hook
+expect "the writer cannot approve itself" 1 "checker" land
 fresh "$CFG"; land verify >/dev/null 2>&1; handback FAIL "$(sha)"; expect "handed-back FAIL counts" 1 "FAIL" land
 fresh "$CFG"; land verify >/dev/null 2>&1; handback PASS "$(sha)"; expect "handed-back PASS lands" 0 "git revert" land
 fresh "$CFG"; git switch -q main; expect "on the base branch" 1 "branch" land verify
@@ -169,12 +172,14 @@ VERDICT: $(cat "$FAKE/mode") $sha"
 jq -n --arg m "$msg" '{hook_event_name:"Stop",agent_type:"checker",last_assistant_message:$m}' | land hook
 sleep 100
 EOF
+printf '#!/bin/sh\ncat "$FAKE/pace"\n' > "$T/bin/claude-usage"; chmod +x "$T/bin/claude-usage"; echo VERDICT=OK > "$T/pace"
 chmod +x "$T/bin/fake-checker"; export FAKE="$T" LAND_CHECKER_CMD=fake-checker LAND_CHECK_TIMEOUT=15
 fresh "$CFG"; other="$R"; fresh "$CFG"
 tmux new-session -d -s agents -x 120 -y 40 -c "$R" "sleep 1000"; tmux set-option -w -t agents @dir "$R"
 pane="$(tmux split-window -d -h -P -F '#{pane_id}' -t agents "sleep 1000")"; tmux set-option -p -t "$pane" @kind checker
 expect "check before verify" 1 "land verify" land check "make it so"
 land verify >/dev/null 2>&1; echo FAIL > "$T/mode"
+echo VERDICT=CRITICAL > "$T/pace"; expect "no checker when usage is critical" 1 "CRITICAL" land check x; echo VERDICT=OK > "$T/pace"
 expect "FAIL is reported" 1 "VERDICT: FAIL" land check "make it so"
 is "the request reaches the checker" 1 "$(grep -c '^Request: make it so$' "$T/brief")"
 echo PASS > "$T/mode"; expect "same commit is not checked twice" 1 "FAIL" land check "make it so"
@@ -186,6 +191,12 @@ expect "and lands" 0 "git revert" land
 git switch -qc feat3; echo g >> code.txt; git commit -qam g; land verify >/dev/null 2>&1; echo silent > "$T/mode"
 expect "no verdict is not a pass" 1 "without a verdict" land check x; expect "cannot land" 1 "checker" land
 cd "$other" && land verify >/dev/null 2>&1; expect "another repo does not take this pane" 0 "Spawn the checker subagent" land check x
+tmux kill-server
+cd "$R" && git commit -q --allow-empty -m w && land verify >/dev/null 2>&1; up="$(dirname "$R")"
+printf '#!/bin/bash\npwd > "$FAKE/cwd"; echo "Trust this folder?"; sleep 100\n' > "$T/bin/fake-checker"
+( cd "$up" && DEV_AGENTS_SESSION=up DEV_AGENTS_DETACHED=1 DEV_AGENTS_CMD="sleep 1000" dev-agents . )
+LAND_CHECK_TIMEOUT=3 expect "a stuck checker shows its pane" 4 "Trust this folder" land check x
+is "it starts in the window's folder" "$up" "$(cat "$T/cwd")"
 tmux kill-server; unset TMUX_TMPDIR LAND_CHECKER_CMD
 
 echo "== bench =="
