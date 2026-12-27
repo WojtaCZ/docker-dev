@@ -16,6 +16,12 @@ merged into this one. Design: `docs/superpowers/specs/2026-10-24-unified-dev-con
 DEV_DOCTOR=1 ./scripts/dev-up.sh     # run dev-doctor and exit
 ```
 
+Start it on the dev-workspace folder (from anywhere; drop `DEV_NO_BUILD=1` to rebuild first):
+
+```bash
+DEV_NO_BUILD=1 ~/Documents/docker-dev/docker-dev/scripts/dev-up.sh ~/Documents/dev-workspace
+```
+
 Windows: `.\scripts\dev-up.ps1` is a WSL2 shim (probe passthrough needs Linux device
 nodes); attach probes with `usbipd attach --wsl` first. VS Code: "Reopen in Container".
 
