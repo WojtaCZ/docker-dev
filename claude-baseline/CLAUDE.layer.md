@@ -76,7 +76,7 @@ project so the next session continues instead of rediscovering: `<project>/.clau
 ## Landing changes (repos with a `.land.json`)
 
 There the user's request already authorises merging and pushing: when the work is done,
-use the `land` skill (`land verify`, one `checker` subagent, `land`). This replaces
+use the `land` skill (`land verify`, `land check`, `land`). This replaces
 superpowers' finishing menu and final reviewer; execute plans inline, without implementer
 or reviewer subagents, unless the user asks for them. Repos without `.land.json`: as usual, stop at a branch.
 

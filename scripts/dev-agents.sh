@@ -2,7 +2,7 @@
 # dev-agents: watch the agents work, in tmux. One window per project:
 #
 #   +--------------------+----------------------+
-#   |                    | agents: the checker  |
+#   |                    | claude (checker)     |
 #   | claude (writer)    +----------------------+
 #   |                    | checks: build, flash |
 #   +--------------------+----------------------+
@@ -13,11 +13,13 @@
 #
 # Keys: Ctrl-b n / p next / previous window, Ctrl-b z zoom a pane, Ctrl-b d detach
 # (agents keep running; `dev-agents` comes back). The mouse selects panes too.
+# The checker pane shows other subagents until `land check` starts the checker in it, as a
+# normal Claude session you can scroll and type into. It stays open until the next check.
 # One window per repo on purpose: two writers in one checkout overwrite each other.
 # DEV_AGENTS_CMD (default "claude --permission-mode auto", so it does not stop to ask) is the command started in the left pane.
 set -euo pipefail
 
-case "${1:-}" in -h|--help) sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
+case "${1:-}" in -h|--help) sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
 command -v tmux >/dev/null || { echo "dev-agents: tmux not found" >&2; exit 1; }
 
 S="${DEV_AGENTS_SESSION:-agents}"
@@ -42,7 +44,14 @@ for arg in "$@"; do
     tmux set-option -w -t "$left" @dir "$dir"
     q="$(printf %q "$dir")"
     right="$(tmux split-window -d -h -l 40% -P -F '#{pane_id}' -t "$left" -c "$dir" "agent-feed agents $q")"
-    tmux split-window -d -v -l 40% -t "$right" -c "$dir" "agent-feed checks $q"
+    low="$(tmux split-window -d -v -l 40% -P -F '#{pane_id}' -t "$right" -c "$dir" "agent-feed checks $q")"
+    # Label the panes. Not with the pane title: programs in the pane overwrite that.
+    tmux set-option -p -t "$left" @role "WRITER: Claude, type here"
+    tmux set-option -p -t "$right" @role "CHECKER: a Claude session of its own"
+    tmux set-option -p -t "$right" @kind checker
+    tmux set-option -p -t "$low" @role "CHECKS: build, tests, flashing"
+    tmux set-option -w -t "$left" pane-border-format ' #{@role} '
+    tmux set-option -w -t "$left" pane-border-status top
 done
 
 [ "${DEV_AGENTS_DETACHED:-0}" = 1 ] && exit 0

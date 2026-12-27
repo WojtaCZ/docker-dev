@@ -61,7 +61,7 @@ def main():
     if mode == "agents":
         key = re.sub(r"[^A-Za-z0-9]", "-", where)
         pattern = f"{HOME}/.claude/projects/{glob.escape(key)}/*/subagents/**/agent-*.jsonl"
-        print(color("1", "Agents") + "  (checker and other subagents appear here)")
+        print(color("1", "Agents") + "  (the checker starts here; until then, other subagents are shown)")
     else:
         state = os.environ.get("LAND_STATE") or os.path.join(os.environ.get("XDG_CACHE_HOME") or f"{HOME}/.cache", "land")
         single = os.path.exists(os.path.join(where, ".git"))

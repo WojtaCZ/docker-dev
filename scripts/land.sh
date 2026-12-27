@@ -2,12 +2,13 @@
 # land: the only way a change made by Claude reaches origin/<base> in an opted-in repo.
 #
 #   land verify       run the repo's own checks (and the board, if configured) on HEAD
+#   land check "<request>"  start the checker on HEAD in its dev-agents pane, wait, print its report
 #   land              push HEAD to origin/<base>, if it was verified and the checker passed it
 #   land status       what this repo and commit still need
 #   land init         install the pre-push hook; print a .land.json to start from
 #   land reset        USER ONLY: forget the checker's verdicts on this branch
 #   land allow-bench  USER ONLY: allow HEAD to be flashed although it touches flash settings
-#   land hook         Claude Code hook (SubagentStop: record verdict; PreToolUse: guard)
+#   land hook         Claude Code hook (SubagentStop, Stop: record verdict; PreToolUse: guard)
 #
 # .land.json (read from origin/<base>, so a change cannot loosen its own gate):
 #   { "base": "main", "verify": ["cmd", ...],
@@ -15,7 +16,7 @@
 #
 # State is keyed by commit, so any new commit needs a new check. This guards against
 # mistakes; it is not a security boundary. Tests: tests/unit/land.sh.
-# Exit codes: 0 fine, 1 refused, 3 repo not opted in.
+# Exit codes: 0 fine, 1 refused or FAIL, 3 repo not opted in, 4 checker still working.
 set -uo pipefail
 
 STATE="${LAND_STATE:-${XDG_CACHE_HOME:-$HOME/.cache}/land}"
@@ -47,25 +48,32 @@ s = re.sub(r"<<-?\s*([\x27\"]?)(\w+)\1(.*?)\n.*?^\s*\2\s*$", r"\3", s, flags=re.
 print(re.sub(r"\x27[^\x27]*\x27|\"(?:\\.|[^\"\\])*\"", "Q", s, flags=re.S))'
 }
 hook() { # always exits 0
-    local in event line cwd tool cmd repo r
+    local in event line cwd tool cmd repo r found transcript
     in="$(cat)"; event="$(jq -r '.hook_event_name // empty' <<< "$in" 2>/dev/null)" || exit 0
     case "$event" in
-    SubagentStop)
+    SubagentStop|Stop) # Stop: the checker as a session of its own (land check)
         [ "$(jq -r '.agent_type // empty' <<< "$in")" = checker ] || exit 0
         # The report is the last message or, in auto mode, the argument of a final
         # SubagentHandback call, which only the transcript has. FAIL wins over PASS.
-        mkdir -p "$STATE/verdict"
+        mkdir -p "$STATE/verdict" "$STATE/report"
+        found=0
         while IFS= read -r line; do
             [[ "$line" =~ ^VERDICT:\ (PASS|FAIL)\ ([0-9a-f]{40})[[:space:]]*$ ]] || continue
             r="$STATE/verdict/${BASH_REMATCH[2]}"
+            jq -r '.last_assistant_message // empty' <<< "$in" > "$STATE/report/${BASH_REMATCH[2]}"
             [ "$(cat "$r" 2>/dev/null)" = FAIL ] || echo "${BASH_REMATCH[1]}" > "$r"
+            found=1
         done < <(
             jq -r '.last_assistant_message // empty' <<< "$in" | last_line
             transcript="$(jq -r '.agent_transcript_path // empty' <<< "$in")"
             [ -f "$transcript" ] && jq -rRn '[inputs | fromjson? | select(.type == "assistant") | .message.content
                 | arrays[] | select(.type == "tool_use" and .name == "SubagentHandback") | .input.message | strings] | last // empty' \
                 "$transcript" 2>/dev/null | last_line
-        ) ;;
+        )
+        # tell a waiting `land check` that the session stopped for good without a verdict
+        if [ "$found" = 0 ] && [ -n "${LAND_CHECK_SHA:-}" ] && [ "$(jq '.background_tasks // [] | length' <<< "$in")" = 0 ]; then
+            touch "$STATE/report/$LAND_CHECK_SHA.none"
+        fi ;;
     PreToolUse)
         cwd="$(jq -r '.cwd // empty' <<< "$in")"; tool="$(jq -r '.tool_name // empty' <<< "$in")"
         if [ "$tool" = Bash ]; then
@@ -233,14 +241,55 @@ verify() {
     touch "$STATE/verified/$SHA"
     say "verified $SHA"
     if [ "$docs" = 1 ]; then echo "Documentation only: no checker needed. Run: land"; return; fi
-    cat <<BRIEF
-Next: Spawn the checker, with model: sonnet given in the call, and this prompt:
-  Request (the user's words, or the spec's path): <fill in; do not explain your solution>
-  Repo: $TOP
-  Range: $(git rev-parse "origin/$BASE")..$SHA
-  Build and test log (passed): $STATE/log/$SHA.log
-Then run: land
-BRIEF
+    echo "Next: land check \"<the user's request in their words, or the spec's path; do not explain your solution>\""
+}
+brief() {
+    printf 'Request: %s\nRepo: %s\nRange: %s..%s\nBuild and test log (passed): %s\n' \
+        "$1" "$TOP" "$(git rev-parse "origin/$BASE")" "$SHA" "$STATE/log/$SHA.log"
+}
+checker_pane() { # the checker pane of the dev-agents window of this repo, or of a folder above it
+    env -u TMUX tmux list-panes -a -F '#{@kind} #{pane_id} #{@dir}' 2>/dev/null | while read -r kind id dir; do
+        [ "$kind" = checker ] || continue
+        case "$TOP/" in "$dir"/*) echo "${#dir} $id" ;; esac
+    done | sort -rn | awk 'NR == 1 { print $2 }'
+}
+check() {
+    local pane file end verdict="" none
+    [ -n "${1:-}" ] || refuse "give the request: land check \"<the user's words, or the spec's path>\""
+    load; preconditions
+    [ -e "$STATE/verified/$SHA" ] || refuse "$SHA has not passed 'land verify'"
+    if docs_only; then echo "Documentation only: no checker needed. Run: land"; return; fi
+    none="$STATE/report/$SHA.none"; file="$STATE/brief/$SHA"
+    if [ ! -e "$STATE/verdict/$SHA" ]; then
+        pane="$(checker_pane)"
+        if [ -z "$pane" ]; then
+            echo "No dev-agents checker pane here. Spawn the checker subagent, with model: sonnet given in the call, and this prompt:"
+            brief "$1"; echo "Then run: land"; return
+        fi
+        if [ "$(env -u TMUX tmux display -p -t "$pane" '#{@sha}')" != "$SHA" ] || [ -e "$none" ]; then
+            if command -v claude-usage >/dev/null && claude-usage pace 2>/dev/null | grep -q '^VERDICT=CRITICAL'; then
+                refuse "the usage pace is CRITICAL; report to the user"
+            fi
+            mkdir -p "$STATE/brief" "$STATE/report"; rm -f "$none"; brief "$1" > "$file"
+            env -u TMUX tmux set-option -p -t "$pane" @sha "$SHA"
+            # A session of its own, without the writer's work notes. The shell keeps the pane open afterwards.
+            env -u TMUX tmux respawn-pane -k -t "$pane" -c "$TOP" -e LAND_CHECK_SHA="$SHA" -e DEV_NOTES=0 -e DEV_TRAIL=0 \
+                "${LAND_CHECKER_CMD:-claude --agent checker --model sonnet --permission-mode auto} \"\$(cat $(printf %q "$file"))\"; touch $(printf %q "$none"); exec bash" \
+                || refuse "could not start the checker in its pane"
+            say "checker started on $SHA"
+        fi
+        end=$((SECONDS + ${LAND_CHECK_TIMEOUT:-570}))
+        while [ ! -e "$STATE/verdict/$SHA" ] && [ ! -e "$none" ]; do
+            [ "$SECONDS" -lt "$end" ] || { echo "land: the checker is still working. Run the same 'land check' again to keep waiting"; exit 4; }
+            sleep 1
+        done
+        [ -e "$STATE/verdict/$SHA" ] || refuse "the checker stopped without a verdict. Run 'land check' once more; if that fails too, report to the user"
+    fi
+    verdict="$(cat "$STATE/verdict/$SHA")"
+    tail -n 60 "$STATE/report/$SHA" 2>/dev/null
+    say "checker: $verdict $SHA"
+    [ "$verdict" = PASS ] || exit 1
+    echo "Next: land"
 }
 land() {
     local old
@@ -293,7 +342,7 @@ reset() {
 allow_bench() { load; mkdir -p "$STATE/bench-ok"; touch "$STATE/bench-ok/$SHA"; say "bench allowed for $SHA"; }
 
 case "${1:-land}" in
-    verify) verify ;; land) land ;; status) status ;; init) init ;; reset) reset ;; allow-bench) allow_bench ;;
-    -h|--help|help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//' ;;
+    verify) verify ;; check) shift; check "$*" ;; land) land ;; status) status ;; init) init ;; reset) reset ;; allow-bench) allow_bench ;;
+    -h|--help|help) sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//' ;;
     *) echo "land: unknown command '$1'" >&2; exit 1 ;;
 esac

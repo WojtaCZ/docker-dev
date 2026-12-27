@@ -121,7 +121,7 @@ pushes it without asking. Design: `docs/superpowers/plans/2026-12-27-land-gate.m
 
 1. The main session writes the change on a branch. It is the only agent that edits code.
 2. `land verify` runs the repo's own checks and, if configured, flashes and tests the board.
-3. A fresh `checker` agent (Sonnet) gets the request and the diff and tries to break it.
+3. `land check` starts a fresh `checker` agent (Sonnet), which gets the request and the diff and tries to break it.
 4. `land` pushes exactly that commit to the base branch, never forced, and prints the undo
    command. Three failed checks on a branch stop the work until you type `! land reset`.
 
@@ -148,10 +148,16 @@ init` lists what is connected.
 
 ### Watching the agents
 
-`dev-agents [repo...]` opens a tmux window per project: Claude on the left, the checker and
-other subagents at the top right, build/test/flash output at the bottom right. The side panes
-only read files, so they use no tokens. Several projects can run at once, but they share the
+Start it in the container, or from the host with
+`docker exec -it <container> bash -lc 'dev-agents <repo>'`. The first time in a repo Claude asks
+whether you trust the folder.
+
+`dev-agents [repo...]` opens a tmux window per project: Claude on the left, the checker at the
+top right (other subagents until it starts), build/test/flash output at the bottom right. The checker
+is a normal Claude session: scroll it, type into it, ask it about its verdict. The checks pane
+only reads files. Several projects can run at once, but they share the
 usage limit. Keep one window per repo.
+Ctrl-b n / p switches projects, Ctrl-b z zooms a pane, Ctrl-b d leaves the agents running.
 
 ## Work notes
 

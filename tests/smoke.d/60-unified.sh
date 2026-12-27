@@ -61,7 +61,7 @@ echo "== landing gate and agent view =="
 for b in land dev-agents agent-feed; do command -v "$b" >/dev/null || fail "missing: $b"; done
 grep -q '^name: checker$' "$HOME/.claude/agents/checker.md" || fail "checker agent missing"
 [ -f "$HOME/.claude/skills/land/SKILL.md" ] || fail "land skill missing"
-jq -e '[.hooks.PreToolUse[], .hooks.SubagentStop[]] | map(.hooks[].command) | map(select(. == "land hook")) | length == 2' \
+jq -e '[.hooks.PreToolUse[], .hooks.SubagentStop[], .hooks.Stop[]] | map(.hooks[].command) | map(select(. == "land hook")) | length == 3' \
     "$HOME/.claude/settings.json" >/dev/null || fail "land hooks not in settings.json"
 pass "land, checker, dev-agents and hooks present"
 

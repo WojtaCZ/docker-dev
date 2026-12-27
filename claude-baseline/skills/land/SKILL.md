@@ -1,6 +1,6 @@
 ---
 name: land
-description: "How a finished change gets merged and pushed without the user, in a repo with a `.land.json`: `land verify`, the checker subagent, `land`. Use when work in such a repo is done and committed, instead of the finishing-a-development-branch menu; when `land` or the pre-push hook refuses; and when asked to opt a repo in, set up `.land.json`, autonomous merge or push, or automatic flashing of a board (bench, LAND_PROBE)."
+description: "How a finished change gets merged and pushed without the user, in a repo with a `.land.json`: `land verify`, `land check`, `land`. Use when work in such a repo is done and committed, instead of the finishing-a-development-branch menu; when `land` or the pre-push hook refuses; and when asked to opt a repo in, set up `.land.json`, autonomous merge or push, or automatic flashing of a board (bench, LAND_PROBE)."
 ---
 
 # Landing a change
@@ -14,15 +14,18 @@ result. Do not ask, and do not show the merge/PR menu. You write; a separate che
 2. `land verify` (Bash timeout 600000, or in the background if it is slower). It runs the
    repo's checks, and flashes and tests the board when one is configured. Fix failures and
    repeat; this costs no checker run.
-3. Spawn `checker` once with the prompt it prints and **`model: sonnet` in the call** (the
-   pacing hook refuses heavier spawns). Give it the user's request in their words, or the
-   spec path. Never explain your solution or say what to ignore.
+3. `land check "<request>"` (Bash timeout 600000). Give the user's request in their words, or
+   the spec path; never explain your solution or say what to ignore. In a `dev-agents` window
+   it runs the checker as its own Claude session in the docked pane and waits for the report;
+   on exit code 4 run it again to keep waiting. Elsewhere it prints a prompt: spawn the
+   `checker` subagent with it and **`model: sonnet` in the call** (the pacing hook refuses
+   heavier spawns).
 4. PASS: run `land`, then tell the user what landed and the undo command it printed.
    FAIL: fix the findings in a new commit, back to 2. If you are sure a finding is wrong,
    stop and show the user both sides.
 
 The verdict belongs to one commit, so commit everything before step 3. If the checker ends
-without a verdict, start it once more, then stop.
+without a verdict, run step 3 once more, then stop.
 
 ## Stop and report, leaving the branch as it is
 

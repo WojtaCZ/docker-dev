@@ -9,7 +9,8 @@
         "allow": [
             "Bash(land)",
             "Bash(land verify)",
-            "Bash(land status)"
+            "Bash(land status)",
+            "Bash(land check:*)"
         ]
     },
     "enabledPlugins": {
@@ -183,6 +184,17 @@
                     }
                 ]
             },
+            {
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "land hook",
+                        "timeout": 10
+                    }
+                ]
+            }
+        ],
+        "Stop": [
             {
                 "hooks": [
                     {

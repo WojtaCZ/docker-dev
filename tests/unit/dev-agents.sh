@@ -30,6 +30,7 @@ out="$(agent-feed checks "$T" --once)"; has "a parent folder shows its repos" ot
 export DEV_AGENTS_DETACHED=1 DEV_AGENTS_CMD="echo writer-here"
 dev-agents "$T/my proj/sub"; sleep 2
 is "three panes" 3 "$(tmux list-panes -t agents | wc -l)"
+is "panes are labelled" "WRITER CHECKER CHECKS" "$(tmux list-panes -t agents -F '#{@role}' | sed 's/[: ].*//' | paste -sd' ')"
 is "opens at the repo root" "$T/my proj" "$(tmux display -p -t agents '#{@dir}')"
 has "writer pane runs the command" writer-here "$(tmux capture-pane -p -t agents.0)"
 has "agent pane is live" "checker abcdef12" "$(tmux capture-pane -p -t agents.1)"

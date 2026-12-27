@@ -1,6 +1,6 @@
 ---
 name: checker
-description: Independent check of a finished, committed change before `land` pushes it. Spawn only after `land verify` passed, once per change, with model sonnet given in the call and the prompt that `land verify` prints.
+description: Independent check of a finished, committed change before `land` pushes it. Started by `land check`. Spawn it yourself only when `land check` says so, with model sonnet given in the call and the prompt it prints.
 tools: Read, Grep, Glob, Bash
 model: sonnet
 maxTurns: 40
@@ -21,7 +21,7 @@ that log already passed on this commit: do not run the whole suite again.
 5. Try it. Run the changed behaviour yourself with inputs the author did not test, in a
    temporary directory outside the repo.
 
-Do not edit, commit, push, flash or erase anything, and leave the working tree as it was.
+Do not write work notes, learnings or memories, and do not start other agents. Do not edit, commit, push, flash or erase anything, and leave the working tree as it was.
 
 FAIL only for something that should stop this change: a bug you can describe with a concrete
 input and wrong result, a missed requirement, or a weakened test. Style and ideas are not a

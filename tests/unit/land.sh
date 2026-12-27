@@ -4,7 +4,7 @@
 set -uo pipefail
 
 ROOT="${ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
-T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+T="$(mktemp -d)"; trap 'tmux kill-server 2>/dev/null; rm -rf "$T"' EXIT
 export LAND_STATE="$T/state" LAND_SYSFS="$T/usb" HOME="$T/home" CLAUDECODE=1
 export GIT_CONFIG_GLOBAL="$T/gitconfig" GIT_CONFIG_NOSYSTEM=1
 mkdir -p "$HOME" "$LAND_SYSFS" "$T/bin"
@@ -46,7 +46,8 @@ CFG='{"base":"main","verify":["grep -qx ok result"]}'
 
 echo "== happy path =="
 fresh "$CFG"; s="$(sha)"
-expect "verify passes and asks for the checker" 0 "$s" land verify
+expect "verify passes and asks for the checker" 0 "land check" land verify
+expect "without dev-agents: prompt for a subagent" 0 "..$s" land check 'do it'
 expect "no verdict: refused" 1 "checker" land
 verdict PASS "$s"
 expect "lands" 0 "git revert" land
@@ -119,11 +120,11 @@ git fetch -q; git merge -q --no-edit origin/main; undo "change with a merge"
 
 echo "== docs only =="
 fresh "$CFG"; git reset -q --hard main; echo hi > README.md; git add -A; git commit -qm docs
-expect "docs need no checker" 0 "no checker" land verify; expect "docs land" 0 "git revert" land
+expect "docs need no checker" 0 "no checker" land verify; expect "check knows it too" 0 "no checker" land check x; expect "docs land" 0 "git revert" land
 fresh "$CFG"; git reset -q --hard main; echo hi > CLAUDE.md; git add -A; git commit -qm claude
-expect "CLAUDE.md is not docs" 0 "Spawn" land verify
+expect "CLAUDE.md is not docs" 0 "land check" land verify
 fresh '{"base":"main","verify":["true"]}'; git reset -q --hard main; git mv code.txt notes.md; git commit -qm rename
-expect "source renamed to .md is not docs" 0 "Spawn" land verify
+expect "source renamed to .md is not docs" 0 "land check" land verify
 
 echo "== pre-push =="
 fresh "$CFG"; land init >/dev/null 2>&1
@@ -154,6 +155,38 @@ mcp() { jq -n --arg r "$1" --arg d "$PWD" '{hook_event_name:"PreToolUse",tool_na
 fresh "$CFG"; git remote set-url origin git@github.com:me/thing.git
 is "GitHub MCP merge denied" deny "$(mcp thing)"; is "GitHub MCP merge elsewhere allowed" "" "$(mcp other)"
 expect "garbage on stdin is harmless" 0 "" sh -c 'echo garbage | land hook'
+
+echo "== checker in its own pane =="
+export TMUX_TMPDIR="$T"; unset TMUX
+cat > "$T/bin/fake-checker" <<'EOF'
+#!/bin/bash
+# $1 = brief. Acts like a Claude session: reports through the Stop hook, then stays open.
+printf '%s\n---\n' "$1" >> "$FAKE/brief"
+sha="$(sed -n 's/^Range: .*\.\.//p' <<< "$1")"
+[ "$(cat "$FAKE/mode")" = silent ] && msg="no idea" || msg="read it
+
+VERDICT: $(cat "$FAKE/mode") $sha"
+jq -n --arg m "$msg" '{hook_event_name:"Stop",agent_type:"checker",last_assistant_message:$m}' | land hook
+sleep 100
+EOF
+chmod +x "$T/bin/fake-checker"; export FAKE="$T" LAND_CHECKER_CMD=fake-checker LAND_CHECK_TIMEOUT=15
+fresh "$CFG"; other="$R"; fresh "$CFG"
+tmux new-session -d -s agents -x 120 -y 40 -c "$R" "sleep 1000"; tmux set-option -w -t agents @dir "$R"
+pane="$(tmux split-window -d -h -P -F '#{pane_id}' -t agents "sleep 1000")"; tmux set-option -p -t "$pane" @kind checker
+expect "check before verify" 1 "land verify" land check "make it so"
+land verify >/dev/null 2>&1; echo FAIL > "$T/mode"
+expect "FAIL is reported" 1 "VERDICT: FAIL" land check "make it so"
+is "the request reaches the checker" 1 "$(grep -c '^Request: make it so$' "$T/brief")"
+echo PASS > "$T/mode"; expect "same commit is not checked twice" 1 "FAIL" land check "make it so"
+is "one session so far" 1 "$(grep -c -- '^---$' "$T/brief")"
+echo f >> code.txt; git commit -qam f; land verify >/dev/null 2>&1
+expect "the next commit passes" 0 "VERDICT: PASS" land check "it's \"quoted\" \$HOME \`x\`"
+is "quotes survive" 1 "$(grep -cF 'Request: it'"'"'s "quoted" $HOME `x`' "$T/brief")"
+expect "and lands" 0 "git revert" land
+git switch -qc feat3; echo g >> code.txt; git commit -qam g; land verify >/dev/null 2>&1; echo silent > "$T/mode"
+expect "no verdict is not a pass" 1 "without a verdict" land check x; expect "cannot land" 1 "checker" land
+cd "$other" && land verify >/dev/null 2>&1; expect "another repo does not take this pane" 0 "Spawn the checker subagent" land check x
+tmux kill-server; unset TMUX_TMPDIR LAND_CHECKER_CMD
 
 echo "== bench =="
 probe() { mkdir -p "$LAND_SYSFS/$1"; echo "$2" > "$LAND_SYSFS/$1/idVendor"; echo "$3" > "$LAND_SYSFS/$1/idProduct"; echo "$4" > "$LAND_SYSFS/$1/serial"; echo "${5:-probe}" > "$LAND_SYSFS/$1/product"; }
