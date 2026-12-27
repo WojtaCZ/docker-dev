@@ -15,6 +15,11 @@
 #     with nested non-submodule clones  -> trail build --follow-nested-repos
 #   * Folder of repos (no top-level .git): trail build at the parent (Trail auto-splits)
 #     plus `trail init` in each child that has no .trail/.
+#     A `.trail-repos` file in the parent (one child name per line, # comments) limits
+#     this to the listed repos: the others are never touched, and root queries search only
+#     the listed ones. The same happens around a child with .no-trail. Trail itself always
+#     takes every child at the parent, so here each child is built on its own and the
+#     parent index ({"version":1,"children":[...]}) is written by this script.
 #   * Never runs git add/commit/push. After trail runs, names any file that was
 #     already tracked and now differs, so the user sees what was touched.
 #   * Runs are serialised by a lock (TRAIL_ENSURE_LOCK, default /tmp/trail-ensure.lock):
@@ -162,20 +167,32 @@ if [ "${#children[@]}" -eq 0 ]; then
     exit 0
 fi
 
-# A child with .no-trail must be left completely alone. A parent-level build would
-# map it too, so it is skipped as soon as any child opted out; the other children are
-# then handled one by one.
-active=(); optedout=0
+# Which children take part: those in .trail-repos (all, without that file) that have no
+# .no-trail. Anything left out must be left completely alone.
+listed=""; missing=""; unlisted=0; optedout=0; active=()
+if [ -f "$dir/.trail-repos" ]; then
+    listed="$(sed -e 's/#.*//' -e 's/[[:space:]]*$//' -e 's/^[[:space:]]*//' -e 's:/*$::' "$dir/.trail-repos" | grep .)"
+    while IFS= read -r n; do
+        [ -z "$n" ] || [ -e "$dir/$n/.git" ] || missing="$missing $n"
+    done <<< "$listed"
+fi
 for c in "${children[@]}"; do
-    if [ -e "$c/.no-trail" ]; then optedout=$((optedout + 1)); else active+=("$c"); fi
+    if [ -f "$dir/.trail-repos" ] && ! grep -qxF -- "${c##*/}" <<< "$listed"; then
+        unlisted=$((unlisted + 1))
+    elif [ -e "$c/.no-trail" ]; then
+        optedout=$((optedout + 1))
+    else
+        active+=("$c")
+    fi
 done
 if [ "${#active[@]}" -eq 0 ]; then
-    say "disabled (.no-trail in every child repo of $dir)"
+    say "disabled (every child repo of $dir has .no-trail or is not in .trail-repos)"
     exit 0
 fi
 
+# A parent-level build maps every child, so it is only used when none is left out.
 parent_built=0
-if [ "$optedout" -eq 0 ]; then
+if [ "$((optedout + unlisted))" -eq 0 ]; then
     run_trail "$dir" build
     if [ "$TRAIL_RC" -ne 0 ]; then
         say "trail build failed at $dir (exit $TRAIL_RC); continuing without it"
@@ -202,9 +219,27 @@ for c in "${active[@]}"; do
     fi
 done
 
+# Subset: write the parent index Trail would have written, with only these repos in it.
+# Trail keeps it in .trail/cache/ when the parent has a .trail/, else in graft/.
+index_note=""
+if [ "$parent_built" -eq 0 ]; then
+    if [ -d "$dir/.trail" ]; then idx="$dir/.trail/cache"; else idx="$dir/graft"; fi
+    if mkdir -p "$idx" 2>/dev/null &&
+       printf '%s\n' "${active[@]##*/}" | jq -R . | jq -s '{version: 1, children: sort}' > "$idx/workspace.json.tmp" 2>/dev/null &&
+       mv -f "$idx/workspace.json.tmp" "$idx/workspace.json" 2>/dev/null; then
+        index_note="; root map covers these ${#active[@]}"
+    else
+        rm -f "$idx/workspace.json.tmp" 2>/dev/null
+        index_note="; could not write the root map index"
+    fi
+fi
+
 msg="set up ${done_n} of ${#active[@]} child repo(s) in $dir"
 [ "$parent_built" -eq 1 ] && msg="parent build done; $msg"
-[ "$optedout" -gt 0 ] && msg="$msg, skipped $optedout with .no-trail (no parent build)"
+msg="$msg$index_note"
+[ "$optedout" -gt 0 ] && msg="$msg, skipped $optedout with .no-trail"
+[ "$unlisted" -gt 0 ] && msg="$msg, $unlisted not in .trail-repos"
+[ -n "$missing" ] && msg="$msg, listed but not found:$missing"
 msg="$msg (nothing committed)"
 [ -n "$changed_all" ] && msg="$msg. Already-tracked files modified:${changed_all}"
 say "$msg"

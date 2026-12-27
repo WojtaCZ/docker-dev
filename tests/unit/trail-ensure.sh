@@ -87,6 +87,26 @@ check "child with .no-trail: no parent build, opted-out child skipped, other chi
 : > "$TRAIL_LOG"; OUT="$("$ENSURE" "$T/part" 2>&1)"
 case "$OUT" in *"parent build done"*) check "summary does not claim a skipped parent build" "no claim" "$OUT" ;; *) check "summary does not claim a skipped parent build" ok ok ;; esac
 
+# --- subset of a folder of repos: .no-trail or a .trail-repos list at the parent ---
+idx() { jq -c '.children' "$1" 2>/dev/null || echo none; }
+mkdir "$T/part3"; for r in a b c; do mkrepo "$T/part3/$r"; mkdir "$T/part3/$r/.trail"; done; touch "$T/part3/b/.no-trail"
+run "$T/part3"
+check "one .no-trail: the other children are still built" "part3/a|build;part3/c|build;" "$LOG"
+check "one .no-trail: parent index lists only the others" '["a","c"]' "$(idx "$T/part3/graft/workspace.json")"
+
+mkdir "$T/list"; for r in a b c d; do mkrepo "$T/list/$r"; done
+mkdir "$T/list/a/.trail" "$T/list/.trail"
+printf '# the pack\r\n\n  a \nc/   # trailing comment\ngone\n' > "$T/list/.trail-repos"
+run "$T/list"
+check ".trail-repos: only listed repos are touched" "list/a|build;list/c|init --agents claude --yes;" "$LOG"
+check ".trail-repos: index in .trail/cache when the parent has .trail" '["a","c"]' "$(idx "$T/list/.trail/cache/workspace.json")"
+check ".trail-repos: exit 0" 0 "$RC"; oneline || { echo "FAIL: not one line: $OUT" >&2; fails=$((fails+1)); }
+case "$OUT" in *"2 not in .trail-repos"*) check ".trail-repos: says what was left out" ok ok ;; *) check ".trail-repos: says what was left out" "mentions 2 not listed" "$OUT" ;; esac
+case "$OUT" in *"gone"*) check ".trail-repos: names a listed repo that does not exist" ok ok ;; *) check ".trail-repos: names a missing repo" "mentions gone" "$OUT" ;; esac
+
+: > "$T/list/.trail-repos"; run "$T/list"
+check "empty .trail-repos -> nothing" "" "$LOG"; check "empty .trail-repos exit 0" 0 "$RC"
+
 mkdir "$T/rep"; mkrepo "$T/rep/c1"; echo base > "$T/rep/c1/.gitignore"
 (cd "$T/rep/c1" && git add .gitignore && git commit -qm gi)
 : > "$TRAIL_LOG"; OUT="$(TRAIL_STUB_TOUCH=.gitignore "$ENSURE" "$T/rep" 2>&1)"

@@ -102,6 +102,11 @@ a folder of repos is scanned one level deep. Log: `/tmp/trail-watch.log` in the 
 `DEV_TRAIL_WATCH=0` turns only the watcher off. Runs share a lock, so the hook and the
 watcher never run Trail at the same time.
 
+A folder with many unrelated repos can limit Trail to the ones that belong together: put
+their names, one per line, in `.trail-repos` in that folder (`#` starts a comment). Only
+those are set up, and a session started in the folder searches only their maps. A repo
+cloned later is ignored until you add it to the list.
+
 Turn it off with an empty `.no-trail` file in a repo, or `DEV_TRAIL=0`. Telemetry is off
 (`trail telemetry disable` at build time).
 
