@@ -220,3 +220,8 @@ udev|90-dev-emb-attach.rules.in|
 udev|99-cmsis-dap.rules|
 udev|99-jlink.rules|
 udev|99-xds110.rules|
+bin|agent-feed|
+bin|dev-agents|
+bin|land|
+doctor|50-land.sh|
+skill|land|

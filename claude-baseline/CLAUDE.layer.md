@@ -73,6 +73,13 @@ project so the next session continues instead of rediscovering: `<project>/.clau
   say so and continue from it; check the repo (`git status`, files) before trusting it.
 - Notes record work state, not secrets.
 
+## Landing changes (repos with a `.land.json`)
+
+There the user's request already authorises merging and pushing: when the work is done,
+use the `land` skill (`land verify`, one `checker` subagent, `land`). This replaces
+superpowers' finishing menu and final reviewer; execute plans inline, without implementer
+or reviewer subagents, unless the user asks for them. Repos without `.land.json`: as usual, stop at a branch.
+
 ## Paths and persistence
 
 - The project is mounted at `/workspaces/<name>-<hash>` (your cwd); `/workspace` is a

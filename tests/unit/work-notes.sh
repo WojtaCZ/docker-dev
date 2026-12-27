@@ -31,6 +31,7 @@ has "tail kept" "500" "$out"; has "head dropped" "no" "$(grep -qx 1 <<< "$out" &
 out="$(cd "$T/repo" && echo '{"agent_type":"Explore","agent_id":"abcdef1234567"}' | "$NOTES" subagent)"
 check "subagent json" SubagentStart "$(jq -r .hookSpecificOutput.hookEventName <<< "$out")"
 has "subagent path" ".claude-notes/agents/Explore-abcdef12.md" "$(jq -r .hookSpecificOutput.additionalContext <<< "$out")"
+out="$(cd "$T/repo" && echo '{"agent_type":"checker","agent_id":"abc"}' | "$NOTES" subagent)"; check "checker gets no notes" "" "$out"
 out="$(cd "$T/repo" && echo 'garbage' | "$NOTES" subagent)"; check "garbage stdin exit 0" 0 "$?"
 
 out="$(cd "$T/plain" && "$NOTES" resume)"; check "non-git dir works" yes "$([ -d "$T/plain/.claude-notes" ] && echo yes || echo no)"

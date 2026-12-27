@@ -485,6 +485,11 @@ USER root
 RUN pacman -Syu --noconfirm && pacman -S --noconfirm --needed tmux && pacman -Scc --noconfirm && tmux -V
 COPY --chmod=755 scripts/claude-usage.sh /usr/local/bin/claude-usage
 
+# Autonomous landing (`land`, skill land, agent checker) and the tmux view of the agents.
+COPY --chmod=755 scripts/land.sh       /usr/local/bin/land
+COPY --chmod=755 scripts/dev-agents.sh /usr/local/bin/dev-agents
+COPY --chmod=755 scripts/agent-feed.py /usr/local/bin/agent-feed
+
 # Default user stays ${USER_NAME}; the entrypoint's root phase is inert here.
 # To use the UID/GID remap, start the container as root and let the entrypoint
 # drop privileges itself (dev-up.sh does this when the host UID is not 1000):

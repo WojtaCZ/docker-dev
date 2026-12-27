@@ -59,6 +59,8 @@ resume)
     ;;
 subagent)
     in="$(cat 2>/dev/null || true)"
+    # The checker is short, read-only and judged by its verdict: no notes.
+    [ "$(printf '%s' "$in" | jq -r '.agent_type // empty' 2>/dev/null)" = checker ] && exit 0
     name="$(printf '%s' "$in" | jq -r '[.agent_type // "agent", ((.agent_id // "") | .[0:8])] | map(select(. != "")) | join("-")' 2>/dev/null)"
     name="$(printf '%s' "${name:-agent}" | tr -c 'A-Za-z0-9._-' '_')"
     msg="Keep work notes: your container may crash or hit a usage limit and be resumed later. Keep your own file $notes/agents/$name.md (create it first): task, steps done, current step, findings, what remains. Append a line after every meaningful step, before long-running commands. Do not edit progress.md; the main session owns it. Put anything the main session must know in your final report."

@@ -57,11 +57,19 @@ for b in wl-paste xclip; do
     pass "$b"
 done
 
+echo "== landing gate and agent view =="
+for b in land dev-agents agent-feed; do command -v "$b" >/dev/null || fail "missing: $b"; done
+grep -q '^name: checker$' "$HOME/.claude/agents/checker.md" || fail "checker agent missing"
+[ -f "$HOME/.claude/skills/land/SKILL.md" ] || fail "land skill missing"
+jq -e '[.hooks.PreToolUse[], .hooks.SubagentStop[]] | map(.hooks[].command) | map(select(. == "land hook")) | length == 2' \
+    "$HOME/.claude/settings.json" >/dev/null || fail "land hooks not in settings.json"
+pass "land, checker, dev-agents and hooks present"
+
 echo "== short baseline memory =="
 M="$HOME/.claude/CLAUDE.md"
 lines=$(wc -l < "$M")
 [ "$lines" -le 120 ] || fail "CLAUDE.md is $lines lines (limit 120): platform detail belongs in skills"
-for needle in '.mcu-profile.json' '.web-profile.json' 'dev-components.json' 'MAINTENANCE RULE' 'trail-ensure' '/workspaces/' 'mcu --cross-prefix' '.claude-notes/progress.md'; do
+for needle in '.mcu-profile.json' '.web-profile.json' 'dev-components.json' 'MAINTENANCE RULE' 'trail-ensure' '/workspaces/' 'mcu --cross-prefix' '.claude-notes/progress.md' '.land.json'; do
     grep -qF -- "$needle" "$M" || fail "baseline memory does not mention '$needle'"
 done
 ! grep -q 'Fleet inheritance' "$M" || fail "baseline memory still describes the old image fleet"

@@ -114,6 +114,41 @@ One thing to know: `trail init` reads your past Claude sessions for the repo (us
 under your login, so it counts toward your usage) and the review comments on the last 50
 merged PRs through `gh`. None of it goes to Trail.
 
+## Autonomous landing
+
+In a repo that has opted in, Claude implements a request, has it checked, and merges and
+pushes it without asking. Design: `docs/superpowers/plans/2026-12-27-land-gate.md`.
+
+1. The main session writes the change on a branch. It is the only agent that edits code.
+2. `land verify` runs the repo's own checks and, if configured, flashes and tests the board.
+3. A fresh `checker` agent (Sonnet) gets the request and the diff and tries to break it.
+4. `land` pushes exactly that commit to the base branch, never forced, and prints the undo
+   command. Three failed checks on a branch stop the work until you type `! land reset`.
+
+Opt in: run `land init` in the repo (once per clone), then commit and push a `.land.json` yourself:
+
+```json
+{ "base": "main",
+  "verify": ["cmake -S tests -B build-host", "cmake --build build-host", "ctest --test-dir build-host --output-on-failure"],
+  "bench": { "probe": "<probe USB serial>", "commands": ["<flash command using $LAND_PROBE>", "<test command>"] } }
+```
+
+`bench` is optional. It flashes only through the named probe, and refuses when that probe is
+missing or when several probes are connected and a command does not use `$LAND_PROBE`.
+Changes to flash settings, option bytes or read protection are not flashed until you type
+`! land allow-bench`.
+
+The pre-push hook stops Claude (also on the host) from pushing the base branch or tags any
+other way. Your own pushes from a terminal are not affected. This guards against mistakes; it
+is not a security boundary. `DEV_DOCKER=0` keeps the host's Docker socket out of the container.
+
+### Watching the agents
+
+`dev-agents [repo...]` opens a tmux window per project: Claude on the left, the checker and
+other subagents at the top right, build/test/flash output at the bottom right. The side panes
+only read files, so they use no tokens. Several projects can run at once, but they share the
+usage limit. Keep one window per repo.
+
 ## Work notes
 
 Claude keeps notes of what it is doing in `<project>/.claude-notes/` (`progress.md` for the
