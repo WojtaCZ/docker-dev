@@ -132,6 +132,15 @@ if [ -n "${DEV_WORKSPACE:-}" ] && [ -d "$DEV_WORKSPACE" ] && [ "$DEV_WORKSPACE" 
     fi
 fi
 
+# Docker creates a named volume root-owned when the image has no directory at its mount
+# point, and then uv, cargo, ccache... cannot write their caches. Hand such a mount to the user.
+for cache in .npm .cargo .bun/install/cache .cache/uv .cache/pkg .cache/ccache .cache/deno .cache/composer; do
+    if [ -d "$HOME/$cache" ] && [ ! -w "$HOME/$cache" ]; then
+        sudo -n chown -R "$(id -u):$(id -g)" "$HOME/$cache" 2>/dev/null \
+            || echo "WARN: $HOME/$cache is not writable; its tool will run without a cache or fail" >&2
+    fi
+done
+
 # Prune persisted scratchpads. dev-up.sh bind-mounts /tmp/claude-<uid> from the host
 # so a resumed session gets its scratchpad back; a session dir (<project>/<session>)
 # with nothing modified in DEV_SCRATCH_DAYS days is removed. Never blocks start.

@@ -24,4 +24,10 @@ got=$(DEV_WORKSPACE=/workspaces/proj-1234abcd DEV_SKIP_UPDATE=1 /usr/local/bin/e
 [ "$got" = kept ] || fail "entrypoint replaced a non-empty /workspace"
 pass "non-empty /workspace untouched"
 
+echo "== root-owned cache volumes are handed to the user =="
+sudo mkdir -p "$HOME/.cache/uv" && sudo chown root:root "$HOME/.cache/uv"
+DEV_SKIP_UPDATE=1 /usr/local/bin/entrypoint.sh true
+[ -w "$HOME/.cache/uv" ] || fail "entrypoint left the uv cache unwritable"
+pass "the uv cache is writable again"
+
 echo "section 70-workspace passed"

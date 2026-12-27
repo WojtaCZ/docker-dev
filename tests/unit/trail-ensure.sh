@@ -129,7 +129,7 @@ flock -u 8; exec 8>&-
 
 # --- watch: a repo cloned into the workspace mid-session gets set up ---
 waitlog() { # pattern seconds
-    local i; for i in $(seq 1 "$2"); do grep -q "$1" "$TRAIL_LOG" 2>/dev/null && return 0; sleep 0.5; done; return 1; }
+    local _; for _ in $(seq 1 "$2"); do grep -q "$1" "$TRAIL_LOG" 2>/dev/null && return 0; sleep 0.5; done; return 1; }
 mkdir "$T/ws"; mkrepo "$T/ws/old"; mkdir "$T/ws/old/.trail"
 : > "$TRAIL_LOG"
 DEV_TRAIL_WATCH_INTERVAL=1 "$ENSURE" --watch "$T/ws" > "$T/watch.out" 2>&1 & wpid=$!
