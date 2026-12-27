@@ -136,10 +136,14 @@ load() { # fetch, then read the config from origin/<base>
         || refuse ".land.json needs a non-empty \"verify\" list"
     SHA="$(git rev-parse HEAD)"
     BRANCH="$(git branch --show-current)"
+    TRIED="$STATE/tried/$(printf '%s\n%s' "$TOP" "$BRANCH" | sha1sum | cut -c1-40)"
+}
+tried() { # every commit verified on this branch, including amended and rebased ones
+    { cat "$TRIED" 2>/dev/null; git rev-list "origin/$BASE..HEAD"; } | sort -u
 }
 fail_count() {
     local s n=0
-    for s in $(git rev-list "origin/$BASE..HEAD"); do [ "$(cat "$STATE/verdict/$s" 2>/dev/null)" = FAIL ] && n=$((n + 1)); done
+    for s in $(tried); do [ "$(cat "$STATE/verdict/$s" 2>/dev/null)" = FAIL ] && n=$((n + 1)); done
     echo "$n"
 }
 dirty() { git status --porcelain -- . "${IGNORE[@]}"; }
@@ -189,12 +193,15 @@ probes() { # "<serial>" of every connected debug probe
     done
 }
 bench() {
-    local probe all cmd risky
+    local probe all cmd risky diff
     probe="$(jq -r '.bench.probe // empty' <<< "$CFG")"
     [ -n "$probe" ] || refuse "\"bench\" needs \"probe\": the USB serial of the board's debug probe"
     if [ ! -e "$STATE/bench-ok/$SHA" ]; then
         risky="$(changed | grep -E '(^|/)(\.mcu-profile\.json|[^/]*openocd[^/]*|[^/]*\.cfg)$')"
-        [ -n "$risky" ] || risky="$(git diff "origin/$BASE" HEAD | grep -E '^\+' | grep -iE 'OPTR|OPTKEY|OPTCR|OBProgram|OPTSTRT|option_write|mass_erase|readout.?prot|\bRDP\b' | head -5)"
+        diff="$(git diff --submodule=diff "origin/$BASE" HEAD)" || refuse "cannot read the diff"
+        ! grep -qE '^Submodule .*(commits not present|not checked out|not initialized)' <<< "$diff" \
+            || risky="$risky a submodule change that cannot be read here (git submodule update --init)"
+        [ -n "$risky" ] || risky="$(grep -E '^\+' <<< "$diff" | grep -iE 'OPTR|OPTKEY|OPTCR|OBProgram|OPTSTRT|option_write|mass_erase|readout.?prot|\bRDP\b' | head -5)"
         [ -z "$risky" ] || refuse "this change touches flash settings, option bytes or read protection, which can lock a chip for good. Nothing was flashed. Show the user; they can type '! land allow-bench'"$'\n'"$risky"
     fi
     all="$(probes)"
@@ -215,7 +222,10 @@ bench() {
 verify() {
     local cmd docs=0
     load; preconditions; install_hook "$BASE" || true
-    mkdir -p "$STATE/log" "$STATE/verified"; rm -f "$STATE/verified/$SHA"; : > "$STATE/log/$SHA.log"
+    mkdir -p "$STATE/log" "$STATE/verified" "$STATE/tried"
+    find "$STATE" -type f -mtime +30 -delete 2>/dev/null
+    grep -qxF "$SHA" "$TRIED" 2>/dev/null || echo "$SHA" >> "$TRIED"
+    rm -f "$STATE/verified/$SHA"; : > "$STATE/log/$SHA.log"
     docs_only && docs=1
     while IFS= read -r cmd <&7; do run verify "$cmd"; done 7< <(jq -r '.verify[]' <<< "$CFG")
     if [ "$docs" = 0 ] && jq -e '.bench.commands | length > 0' <<< "$CFG" >/dev/null 2>&1; then bench; fi
@@ -247,10 +257,15 @@ land() {
     install_hook "$BASE" || refuse "no pre-push hook"
     old="$(git rev-parse "origin/$BASE")"
     LAND_SHA="$SHA" git push -q --recurse-submodules=check origin "$SHA:refs/heads/$BASE" || refuse "push failed; nothing landed"
+    rm -f "$TRIED"
     say "landed $SHA on origin/$BASE"
     if git switch -q "$BASE" && git merge -q --ff-only "$SHA"; then git branch -q -d "$BRANCH"
     else echo "land: could not update your local $BASE; it is behind origin/$BASE" >&2; fi
-    echo "Undo with: git revert --no-edit $old..$SHA"
+    if [ -z "$(git rev-list --merges "$old..$SHA")" ]; then
+        echo "Undo with: git revert --no-edit $old..$SHA"
+    else # git revert refuses merge commits
+        echo "Undo with: git diff --binary $SHA $old | git apply --index && git commit -m 'Revert ${SHA:0:10}'"
+    fi
 }
 status() {
     load
@@ -267,10 +282,12 @@ init() {
     echo "land: pre-push hook installed for base '$base'"
     [ -f .land.json ] || printf 'Create .land.json, then commit and push it yourself:\n{ "base": "%s", "verify": ["<build command>", "<test command>"] }\n' "$base"
     echo "Connected debug probes: $(probes | paste -sd' ')"
+    echo "(only a probe with a readable serial can be pinned; an ST-LINK/V2 often has a binary one)"
 }
 reset() {
     local s; load
-    for s in $(git rev-list "origin/$BASE..HEAD"); do rm -f "$STATE/verdict/$s"; done
+    for s in $(tried); do rm -f "$STATE/verdict/$s"; done
+    rm -f "$TRIED"
     say "verdicts on $BRANCH cleared"
 }
 allow_bench() { load; mkdir -p "$STATE/bench-ok"; touch "$STATE/bench-ok/$SHA"; say "bench allowed for $SHA"; }

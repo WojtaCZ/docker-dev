@@ -142,6 +142,10 @@ The pre-push hook stops Claude (also on the host) from pushing the base branch o
 other way. Your own pushes from a terminal are not affected. This guards against mistakes; it
 is not a security boundary. `DEV_DOCKER=0` keeps the host's Docker socket out of the container.
 
+Claude must not stop at permission prompts: start it with `claude --permission-mode auto`
+(`dev-agents` does). A probe is pinned by its USB serial, so it needs a readable one; `land
+init` lists what is connected.
+
 ### Watching the agents
 
 `dev-agents [repo...]` opens a tmux window per project: Claude on the left, the checker and

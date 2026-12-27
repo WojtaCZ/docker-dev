@@ -160,6 +160,11 @@ ensure_dir "$STATE_DIR/tmp"
 [ "$PRINT" = "1" ] || chmod 700 "$STATE_DIR/tmp"
 MOUNTS+=(-v "$STATE_DIR/tmp:/tmp/claude-$(id -u)")
 
+# `land` state (verdicts, failure counts, probe locks): must outlive the container and be
+# shared by containers running side by side.
+ensure_dir "$STATE_DIR/land"
+MOUNTS+=(-v "$STATE_DIR/land:/home/dev/.cache/land")
+
 # Trail-Code personal learnings: shared with the host so they follow the user.
 ensure_dir "$HOME/.trail"
 MOUNTS+=(-v "$HOME/.trail:/home/dev/.trail")

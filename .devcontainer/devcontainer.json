@@ -7,7 +7,7 @@
     "remoteUser": "dev",
     "workspaceFolder": "/workspaces/${localWorkspaceFolderBasename}",
     "workspaceMount": "source=${localWorkspaceFolder},target=/workspaces/${localWorkspaceFolderBasename},type=bind,consistency=cached",
-    "initializeCommand": "mkdir -p \"$HOME/.claude/projects\" \"$HOME/.trail\" \"$HOME/telink/Telink_825X_SDK\" \"$HOME/st/STM32CubeCLT\" \"$HOME/st/cubewba\" \"$HOME/.claude-dev/file-history\" \"$HOME/.claude-dev/backups\" \"$HOME/.claude-dev/sessions\" \"$HOME/.claude-dev/session-env\" \"$HOME/.claude-dev/shell-snapshots\" && touch \"$HOME/.claude.json\" \"$HOME/.claude/.credentials.json\" \"$HOME/.claude-dev/history.jsonl\"",
+    "initializeCommand": "mkdir -p \"$HOME/.claude/projects\" \"$HOME/.trail\" \"$HOME/telink/Telink_825X_SDK\" \"$HOME/st/STM32CubeCLT\" \"$HOME/st/cubewba\" \"$HOME/.claude-dev/file-history\" \"$HOME/.claude-dev/backups\" \"$HOME/.claude-dev/sessions\" \"$HOME/.claude-dev/session-env\" \"$HOME/.claude-dev/shell-snapshots\" \"$HOME/.claude-dev/land\" && touch \"$HOME/.claude.json\" \"$HOME/.claude/.credentials.json\" \"$HOME/.claude-dev/history.jsonl\"",
     "mounts": [
         "source=${localEnv:HOME}/.claude.json,target=/home/dev/.claude.json,type=bind",
         "source=${localEnv:HOME}/.claude/.credentials.json,target=/home/dev/.claude/.credentials.json,type=bind",
@@ -17,6 +17,7 @@
         "source=${localEnv:HOME}/.claude-dev/backups,target=/home/dev/.claude/backups,type=bind",
         "source=${localEnv:HOME}/.claude-dev/sessions,target=/home/dev/.claude/sessions,type=bind",
         "source=${localEnv:HOME}/.claude-dev/session-env,target=/home/dev/.claude/session-env,type=bind",
+        "source=${localEnv:HOME}/.claude-dev/land,target=/home/dev/.cache/land,type=bind",
         "source=${localEnv:HOME}/.claude-dev/shell-snapshots,target=/home/dev/.claude/shell-snapshots,type=bind",
         "source=${localEnv:HOME}/.trail,target=/home/dev/.trail,type=bind",
         "source=/dev/bus/usb,target=/dev/bus/usb,type=bind",

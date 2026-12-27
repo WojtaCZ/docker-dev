@@ -46,7 +46,8 @@ user commits and pushes it to the base branch:
 ```
 
 - `verify` must be able to fail for a wrong change. A build alone is weak: say so.
-- `bench` is optional. With several probes connected, every command must use `$LAND_PROBE`;
+- `bench` is optional. The probe needs a readable serial (an ST-LINK/V2 often has a binary
+  one that openocd cannot match; use a V3). With several probes connected, every command must use `$LAND_PROBE`;
   a plain `mcu flash` takes whichever probe it finds and may program the wrong board.
   Before flashing, check the chip ID, since a probe can be moved to another board. Add a
   command that reads the board's output and fails when it is wrong; flashing alone proves

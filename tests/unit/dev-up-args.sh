@@ -56,6 +56,7 @@ expect "projects shared" "$H/.claude/projects:/home/dev/.claude/projects"
 for s in history.jsonl file-history backups sessions session-env shell-snapshots; do
     expect "persisted state: $s" "$H/.claude-dev/$s:/home/dev/.claude/$s"
 done
+expect "land state persisted" "$H/.claude-dev/land:/home/dev/.cache/land"
 expect "scratchpads persisted" "$H/.claude-dev/tmp:/tmp/claude-$(id -u)"
 expect ".trail persisted" "$H/.trail:/home/dev/.trail"
 expect "telink SDK mount" "$H/telink/Telink_825X_SDK:/opt/telink/sdk:ro"

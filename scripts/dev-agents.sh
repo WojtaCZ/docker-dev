@@ -14,14 +14,14 @@
 # Keys: Ctrl-b n / p next / previous window, Ctrl-b z zoom a pane, Ctrl-b d detach
 # (agents keep running; `dev-agents` comes back). The mouse selects panes too.
 # One window per repo on purpose: two writers in one checkout overwrite each other.
-# DEV_AGENTS_CMD (default "claude") is the command started in the left pane.
+# DEV_AGENTS_CMD (default "claude --permission-mode auto", so it does not stop to ask) is the command started in the left pane.
 set -euo pipefail
 
-case "${1:-}" in -h|--help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
+case "${1:-}" in -h|--help) sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
 command -v tmux >/dev/null || { echo "dev-agents: tmux not found" >&2; exit 1; }
 
 S="${DEV_AGENTS_SESSION:-agents}"
-CMD="${DEV_AGENTS_CMD:-claude}"
+CMD="${DEV_AGENTS_CMD:-claude --permission-mode auto}"
 [ $# -gt 0 ] || { tmux has-session -t "=$S" 2>/dev/null || set -- .; }
 
 for arg in "$@"; do

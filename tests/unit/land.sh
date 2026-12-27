@@ -101,6 +101,22 @@ expect "third FAIL stops verify" 1 "report to the user" land verify
 expect "user can reset" 0 "" land reset
 expect "verify works after reset" 0 "" land verify
 
+fresh "$CFG"
+for i in 1 2 3; do echo "$i" >> code.txt; git commit -q --amend -am "try $i"; land verify >/dev/null 2>&1; verdict FAIL "$(sha)"; done
+echo 4 >> code.txt; git commit -q --amend -am "try 4"
+expect "amending does not reset the limit" 1 "report to the user" land verify
+expect "user can reset amended tries" 0 "" land reset; expect "and go on" 0 "" land verify
+
+echo "== the printed undo works =="
+undo() { # land, run the printed command, compare with the tree before
+    local old cmd; old="$(remote)"
+    land verify >/dev/null 2>&1; verdict PASS "$(sha)"; cmd="$(land 2>&1 | sed -n 's/^Undo with: //p')"
+    bash -c "$cmd" >/dev/null 2>&1; is "$1" "$(git rev-parse "$old^{tree}")" "$(git rev-parse 'HEAD^{tree}')"
+}
+fresh "$CFG"; echo more >> code.txt; git commit -qam second; undo "linear change"
+fresh "$CFG"; git clone -q "$O" "$T/m$n"; (cd "$T/m$n" && echo z > z.txt && git add -A && git commit -qm other && env -u CLAUDECODE git push -q)
+git fetch -q; git merge -q --no-edit origin/main; undo "change with a merge"
+
 echo "== docs only =="
 fresh "$CFG"; git reset -q --hard main; echo hi > README.md; git add -A; git commit -qm docs
 expect "docs need no checker" 0 "no checker" land verify; expect "docs land" 0 "git revert" land
@@ -160,7 +176,11 @@ expect "changed flash commands: refused" 1 "allow-bench" land verify; is "nothin
 expect "user allows this commit" 0 "" land allow-bench; expect "then it flashes" 0 "" land verify; is "flashed" AAA1 "$(flashed)"
 fresh "$BP"; echo 'FLASH->OPTR = 0;' > ob.c; git add -A; git commit -qm ob
 expect "option-byte code: refused" 1 "allow-bench" land verify; is "nothing flashed" "" "$(flashed)"
-fresh "${BP/echo/false; echo}"; expect "commands run in order" 0 "" land verify; flashed >/dev/null
+git config --global protocol.file.allow always
+git init -q "$T/lib"; (cd "$T/lib" && echo a > a.c && git add -A && git commit -qm a)
+fresh "$BP"; git switch -q main; git submodule -q add "$T/lib" lib; git commit -qm sub; env -u CLAUDECODE git push -q origin main; git switch -qC feat
+(cd lib && echo 'FLASH->OPTR = 1;' >> a.c && git commit -qam ob); git commit -qam "bump lib"
+expect "option bytes inside a submodule: refused" 1 "allow-bench" land verify; is "nothing flashed" "" "$(flashed)"
 fresh '{"base":"main","verify":["true"],"bench":{"probe":"AAA1","commands":["false $LAND_PROBE"]}}'
 expect "bench failure: refused" 1 "FAILED" land verify; verdict PASS "$(sha)"; expect "and cannot land" 1 "land verify" land
 
