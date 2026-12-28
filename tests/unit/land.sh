@@ -224,7 +224,17 @@ printf '#!/bin/bash\npwd > "$FAKE/cwd"; echo "Trust this folder?"; sleep 100\n' 
 ( cd "$up" && DEV_AGENTS_SESSION=up DEV_AGENTS_DETACHED=1 DEV_AGENTS_CMD="sleep 1000" dev-agents . )
 LAND_CHECK_TIMEOUT=3 expect "a stuck checker shows its pane" 4 "Trust this folder" land check x
 is "it starts in the window's folder" "$up" "$(cat "$T/cwd")"
-tmux kill-server; unset TMUX_TMPDIR LAND_CHECKER_CMD
+tmux kill-server
+# dev-queue: nobody can answer "Trust this folder?", so the checker runs with -p, like the writer
+printf '#!/bin/bash\nprintf "%%s|key=%%s|wait=%%s\\n" "$*" "${ANTHROPIC_API_KEY:-}" "${CLAUDE_CODE_RETRY_WATCHDOG:-}" > "$FAKE/claude-args"; fake-verdict "${@: -1}"\n' > "$T/bin/claude"
+printf '#!/bin/bash\nsha="$(sed -n "s/^Range: .*\\.\\.//p" <<< "$1")"; jq -n --arg m "VERDICT: PASS $sha" "{hook_event_name:\\"Stop\\",agent_type:\\"checker\\",last_assistant_message:\\$m}" | land hook\n' > "$T/bin/fake-verdict"
+printf '#!/bin/sh\ncat\n' > "$T/bin/agent-feed"; chmod +x "$T/bin/"*
+( cd "$up" && ANTHROPIC_API_KEY=k DEV_AGENTS_SESSION=q DEV_AGENTS_DETACHED=1 DEV_AGENTS_CMD="sleep 1000" dev-agents . )
+( unset LAND_CHECKER_CMD; export DEV_QUEUE=1 CLAUDE_CODE_RETRY_WATCHDOG=1; git commit -q --allow-empty -m q; land verify >/dev/null 2>&1; LAND_CHECK_TIMEOUT=10 land check x > "$T/qout" 2>&1; echo $? > "$T/qrc" )
+is "queue: the checker gives a verdict" 0 "$(cat "$T/qrc")"
+is "queue: it runs without a terminal" 1 "$(grep -c -- '-p .*--agent checker .*--permission-prompts none' "$T/claude-args")"
+is "queue: no API key, waits out the limit" 1 "$(grep -c '|key=|wait=1$' "$T/claude-args")"
+tmux kill-server; rm "$T/bin/claude" "$T/bin/agent-feed"; unset TMUX_TMPDIR LAND_CHECKER_CMD
 
 echo "== bench =="
 probe() { mkdir -p "$LAND_SYSFS/$1"; echo "$2" > "$LAND_SYSFS/$1/idVendor"; echo "$3" > "$LAND_SYSFS/$1/idProduct"; echo "$4" > "$LAND_SYSFS/$1/serial"; echo "${5:-probe}" > "$LAND_SYSFS/$1/product"; }

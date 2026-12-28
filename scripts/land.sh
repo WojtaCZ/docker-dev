@@ -282,7 +282,7 @@ checker_pane() { # the checker pane of the dev-agents window of this repo, or of
     done | sort -rn | awk 'NR == 1 { print $2 }'
 }
 check() {
-    local pane file end verdict="" none request="${1:-}" path key
+    local pane file end cmd verdict="" none request="${1:-}" path key
     path="$request"; case "$path" in /*) ;; *) path="$CALLER/$path" ;; esac
     if [ -f "$path" ]; then request="$(cat "$path")"
     elif [[ "$request" =~ ^[^[:space:]]+\.md$ ]]; then refuse "no such request file: $path"; fi
@@ -314,8 +314,14 @@ check() {
             env -u TMUX tmux set-option -p -t "$pane" @check "$SHA $key"
             # A session of its own, without the writer's work notes. In the window's folder, like the writer:
             # another folder would stop it at Claude's "Trust this folder?" question. The shell keeps the pane open afterwards.
+            # In a queue nobody can answer that question or type into the pane, so there it runs with -p.
+            cmd="${LAND_CHECKER_CMD:-claude --agent checker --model sonnet --permission-mode auto} \"\$(cat $(printf %q "$file"))\""
+            if [ "${DEV_QUEUE:-}" = 1 ] && [ -z "${LAND_CHECKER_CMD:-}" ]; then
+                cmd="env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN claude -p --agent checker --model sonnet --permission-mode auto --permission-prompts none --output-format stream-json --verbose \"\$(cat $(printf %q "$file"))\" < /dev/null | agent-feed stream"
+            fi
             env -u TMUX tmux respawn-pane -k -t "$pane" -c "$(env -u TMUX tmux display -p -t "$pane" '#{@dir}')" -e LAND_CHECK_SHA="$SHA" -e DEV_NOTES=0 -e DEV_TRAIL=0 -e DEV_QUEUE="${DEV_QUEUE:-}" \
-                "${LAND_CHECKER_CMD:-claude --agent checker --model sonnet --permission-mode auto} \"\$(cat $(printf %q "$file"))\"; touch $(printf %q "$none"); exec bash" \
+                -e CLAUDE_CODE_RETRY_WATCHDOG="${CLAUDE_CODE_RETRY_WATCHDOG:-}" -e CLAUDE_CODE_RETRY_WATCHDOG_MAX_USAGE_LIMIT_WAIT_MS="${CLAUDE_CODE_RETRY_WATCHDOG_MAX_USAGE_LIMIT_WAIT_MS:-}" \
+                "$cmd; touch $(printf %q "$none"); exec bash" \
                 || refuse "could not start the checker in its pane"
             say "checker started on $SHA"
         fi
