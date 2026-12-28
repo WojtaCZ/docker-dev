@@ -359,6 +359,10 @@ land() {
     LAND_SHA="$SHA" git push -q --recurse-submodules=check origin "$SHA:refs/heads/$BASE" || refuse "push failed; nothing landed"
     rm -f "$TRIED"
     say "landed $SHA on origin/$BASE"
+    # The branch may have been pushed while the work was blocked. Merged branches go, unless it holds more.
+    if git fetch -q origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH" 2>/dev/null && git merge-base --is-ancestor "origin/$BRANCH" "$SHA"; then
+        git push -q --force-with-lease="$BRANCH:$(git rev-parse "origin/$BRANCH")" origin ":refs/heads/$BRANCH" || echo "land: could not delete the merged branch $BRANCH on origin" >&2
+    fi
     if git switch -q "$BASE" && git merge -q --ff-only "$SHA"; then git branch -q -d "$BRANCH"
     else echo "land: could not update your local $BASE; it is behind origin/$BASE" >&2; fi
     if [ -z "$(git rev-list --merges "$old..$SHA")" ]; then

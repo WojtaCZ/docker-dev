@@ -83,6 +83,11 @@ jq -n --arg m "VERDICT: PASS $(sha)" '{hook_event_name:"Stop",last_assistant_mes
 expect "the writer cannot approve itself" 1 "checker" land
 fresh "$CFG"; land verify >/dev/null 2>&1; handback FAIL "$(sha)"; expect "handed-back FAIL counts" 1 "FAIL" land
 fresh "$CFG"; land verify >/dev/null 2>&1; handback PASS "$(sha)"; expect "handed-back PASS lands" 0 "git revert" land
+fresh "$CFG"; git push -qu origin feat; land verify >/dev/null 2>&1; verdict PASS "$(sha)"; expect "a pushed branch lands" 0 "git revert" land
+is "and is deleted on origin" "" "$(git --git-dir="$O" branch --list feat)"
+fresh "$CFG"; git push -qu origin feat; git --git-dir="$O" branch other feat; git switch -qc tmp; git commit -q --allow-empty -m theirs; git push -q origin tmp:feat; git switch -q feat
+land verify >/dev/null 2>&1; verdict PASS "$(sha)"; expect "a branch somebody else pushed to" 0 "git revert" land
+is "is kept" "feat" "$(git --git-dir="$O" branch --list feat | tr -d ' *')"
 fresh "$CFG"; git switch -q main; expect "on the base branch" 1 "branch" land verify
 
 echo "== the verdict answers one request =="
