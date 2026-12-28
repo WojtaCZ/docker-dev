@@ -131,8 +131,14 @@ cache_age() {   # seconds since the last successful probe, or a huge number
 
 refresh_bg() {  # start a probe detached unless one is already running
     # stdout/stderr detached: a hook's pipe left open would make Claude Code wait for the probe
-    ( flock -n 8 || exit 0; setsid "$0" probe >/dev/null 2>"$STATE/probe.err" ) 8>"$STATE/refresh.lock" >/dev/null 2>&1 </dev/null &
+    ( flock -n 8 || exit 0; setsid "$0" refresh ) 8>"$STATE/refresh.lock" >/dev/null 2>&1 </dev/null &
     disown 2>/dev/null || true
+}
+
+refresh() {     # probe, then redraw the status bars at once instead of at their next interval
+    local c
+    "$0" probe >/dev/null 2>"$STATE/probe.err"
+    tmux list-clients -F '#{client_name}' 2>/dev/null | while IFS= read -r c; do tmux refresh-client -S -t "$c" 2>/dev/null; done
 }
 
 # ------------------------------------------------------------------------------ pace
@@ -243,10 +249,12 @@ bar() {
     if [ "$age" -gt "$TTL" ] && [ -z "$(find "$try" -newermt "-60 seconds" 2>/dev/null)" ]; then
         touch "$try"; refresh_bg
     fi
-    awk -F'\t' -v age="$age" '
+    # No sample yet: "..." while the first one is on its way, "?" when that failed
+    local none="..."; [ ! -s "$STATE/probe.err" ] || none="?"
+    awk -F'\t' -v age="$age" -v none="$none" '
         tolower($1) ~ /session|5.?h/ && s == "" { s = int($2 + 0.5) "%" }
         tolower($1) ~ /week/ && (w == "" || (tolower($1) ~ /all/ && !all)) { w = int($2 + 0.5) "%"; all = (tolower($1) ~ /all/) }
-        END { printf "5h %s | week %s%s\n", (s == "" ? "?" : s), (w == "" ? "?" : w), (s w != "" && age > 1800 ? " (" int(age / 60) " min old)" : "") }' \
+        END { printf "5h %s | week %s%s\n", (s == "" ? none : s), (w == "" ? none : w), (s w != "" && age > 1800 ? " (" int(age / 60) " min old)" : "") }' \
         "$([ -s "$STATE/last.tsv" ] && echo "$STATE/last.tsv" || echo /dev/null)"
 }
 
@@ -389,6 +397,7 @@ case "${1:-pace}" in
     probe) shift; probe "$@" ;;
     pace)  shift; pace "$@" ;;
     parse) parse ;;
+    refresh) refresh ;;
     bar)   bar ;;
     ack)   ack ;;
     hook)  hook ;;
