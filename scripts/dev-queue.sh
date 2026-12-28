@@ -67,7 +67,9 @@ answer() {
 
 # ------------------------------------------------------------------------- repos
 repos() { find "$ROOT" -maxdepth 4 -name node_modules -prune -o -name .git -type d -printf '%h\n' 2>/dev/null | sort; }
-dirty() { git -C "$1" status --porcelain -- . ':(exclude).claude-notes' ':(exclude).claude' ':(exclude).trail' 2>/dev/null; }
+# Written by tools around the work, never part of a change. Same list as in land.sh.
+IGNORE=(':(exclude).trail' ':(exclude).claude' ':(exclude).claude-notes' ':(exclude).superpowers' ':(exclude).mcp.json' ':(exclude).ignore')
+dirty() { git -C "$1" status --porcelain -- . "${IGNORE[@]}" 2>/dev/null; }
 snapshot() { # sha, branch, checksum of uncommitted changes, path
     local r
     while IFS= read -r r; do
@@ -92,6 +94,7 @@ judge() { # the session says DONE: is it?
     while IFS=$'\t' read -r sha branch _ r; do
         base="$(base_of "$r")"
         if [ -n "$(dirty "$r")" ]; then bad+="uncommitted changes in $r; "
+        elif ! git -C "$r" remote get-url origin >/dev/null 2>&1; then note+="${r#"$ROOT"/}: on branch $branch, not landed (repo has no remote); "
         elif [ ! -f "$r/.land.json" ]; then note+="${r#"$ROOT"/}: on branch $branch, not landed (repo has no .land.json); "
         elif [ "$sha" = "$(git -C "$r" rev-parse -q --verify "origin/$base")" ]; then note+="${r#"$ROOT"/}: landed ${sha:0:10}; "
         else bad+="${r#"$ROOT"/}: ${sha:0:10} on $branch is not on origin/$base; "; fi

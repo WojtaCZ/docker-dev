@@ -74,6 +74,11 @@ bash -c 'echo $$ > "$FAKE/runner"; exec dev-queue run --once' >/dev/null 2>&1; i
 go "echo 'TASK: BLOCKED z'"; is "the next run takes it up" blocked "$(st 010)"
 dev-queue add eleven >/dev/null; dev-queue add twelve >/dev/null; go "echo junk >> \$DEV_QUEUE_ROOT/web/a; echo 'TASK: DONE'"
 is "uncommitted leftovers stop the queue" 1 "$rc"; is "task failed" failed "$(st 011)"; is "next one untouched" queued "$(st 012)"
+: > "$T/ws/web/.mcp.json"; mkdir -p "$T/ws/web/.superpowers"; : > "$T/ws/web/.superpowers/x"; : > "$T/ws/web/.ignore"; git -C "$T/ws/web" checkout -q -- a
+go "( $(work web t12); $LAND ); echo 'TASK: DONE'"; is "files of tools around the work are not leftovers" 'done' "$(st 012)"
+dev-queue add thirteen >/dev/null; mkdir "$T/ws/fresh"; echo x > "$T/ws/fresh/a"
+go "cd \$DEV_QUEUE_ROOT/fresh; git init -q; git add -A; git commit -qm base; git switch -qc t13; echo '{\"base\":\"main\",\"verify\":[\"true\"]}' > .land.json; git add -A; git commit -qm t13; echo 'TASK: DONE'"
+is "repo without a remote: done on a branch" 'done' "$(st 013)"; has "and says why" "no remote" "$(note 013)"
 is "queue is invisible to git" "" "$(cd "$T/ws" && git init -q . && git status --porcelain -- .claude-notes)"
 
 [ "$fails" = 0 ] && echo "dev-queue: all passed" || { echo "dev-queue: $fails failed" >&2; exit 1; }
