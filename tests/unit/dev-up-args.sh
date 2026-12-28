@@ -192,5 +192,27 @@ expect "own identity wins" "GIT_AUTHOR_EMAIL=own@example.invalid"; rm "$H/.gitco
 runup GIT_CONFIG_NOSYSTEM=1 "$UP" "$T/ws/app"
 check "no identity anywhere: warns" 1 "$(grep -c 'no git identity' "$T/err")"
 
+# --- the container already exists: join it, or wait for it when it is closing ---
+mkdir -p "$T/dbin"; cat > "$T/dbin/docker" <<'D'
+#!/bin/sh
+# State file: one container status per line, used up one per `inspect`; empty = no container.
+echo "$*" >> "$FAKE/calls"
+case "$1" in
+    inspect) s="$(head -1 "$FAKE/states")"; [ "$(wc -l < "$FAKE/states")" -gt 1 ] && sed -i 1d "$FAKE/states"; [ -n "$s" ] && echo "$s" ;;
+    events) cat "$FAKE/events" ;;
+    network) exit 1 ;;
+esac
+D
+chmod +x "$T/dbin/docker"; mkdir -p "$T/fake"
+rundocker() { : > "$T/fake/calls"; printf "$1" > "$T/fake/states"; printf "$2" > "$T/fake/events"
+    runup DEV_PRINT=0 DEV_NO_BUILD=1 FAKE="$T/fake" PATH="$T/dbin:$PATH" "$UP" "$T/ws/app"; CALLS="$(cut -d' ' -f1 "$T/fake/calls" | grep -xE 'run|exec' | paste -sd' ')"; }
+rundocker '\n' ''
+check "no container: started" "run" "$CALLS"
+rundocker 'running\n' ''
+check "already running: a shell in it, not a second start" "exec" "$CALLS"
+check "and says so" 1 "$(grep -c 'already running' "$T/err")"
+rundocker 'running\nrunning\nexited\n\n' 'kill\n'
+check "closing: waits, then starts" "run" "$CALLS"
+
 [ "$fails" -eq 0 ] || { echo "$fails failure(s)" >&2; exit 1; }
 echo "dev-up-args: all passed"

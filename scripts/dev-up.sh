@@ -488,6 +488,23 @@ if [ "$PRINT" = "1" ]; then
     exit 0
 fi
 
+# One container per project. Already running: open another shell in it. Closing its terminal
+# sends it a signal, and it can take 10 s or more to go: wait for that, then start a new one.
+state() { docker inspect -f '{{.State.Status}}' "$CONTAINER_NAME" 2>/dev/null || true; }
+closing() { [ -n "$(docker events --since 60s --until 0s --filter "container=$CONTAINER_NAME" --filter event=kill --format '{{.Action}}' 2>/dev/null)" ]; }
+for i in $(seq 1 60); do
+    s="$(state)"
+    [ -n "$s" ] || break
+    if [ "$s" = running ] && ! closing; then break; fi
+    [ "$i" != 1 ] || echo "info: the previous container '$CONTAINER_NAME' is still closing; waiting for it" >&2
+    sleep 0.5
+done
+if [ "$(state)" = running ]; then
+    echo "info: '$CONTAINER_NAME' is already running; opening another shell in it (it keeps its image and settings until you exit its first terminal)" >&2
+    [ "${#CMD_ARGS[@]}" -gt 0 ] || CMD_ARGS=(bash -l)
+    exec docker exec -it -u dev -w "$WS_MOUNT" "$CONTAINER_NAME" "${CMD_ARGS[@]}"
+fi
+
 # Mirror the flat nodes that already exist into the container once it is up.
 # `exec docker run` below replaces this shell, so this runs as a background watcher
 # that polls for the container and then hands off to dev-attach.sh.

@@ -116,7 +116,8 @@ merged PRs through `gh`. None of it goes to Trail.
 
 ## Autonomous landing
 
-Tell Claude in the chat what you want (`dev-agents <folder>`, or plain `claude`); one task or
+Tell Claude in the chat what you want (`dev-agents`, or plain `claude`, started in the workspace
+folder; name the repos in the chat); one task or
 several, in one repo or in several below the folder. It looks at the project, asks everything it
 needs **once, before it starts**, and then works alone until the result is checked and pushed. Design: `docs/superpowers/plans/2026-12-27-land-gate.md`.
 
@@ -160,11 +161,11 @@ test to changes below those folders.
 
 ### Watching the agents
 
-Start it in the container, or from the host with
-`docker exec -it <container> bash -lc 'dev-agents <repo>'`. The first time in a repo Claude asks
+Run `dev-agents` in the container (`dev-up.sh` again from another terminal opens a second shell
+in it). It works in the current folder, also a flat workspace with many repos. The first time in a repo Claude asks
 whether you trust the folder.
 
-`dev-agents [repo...]` opens a tmux window per project: Claude on the left, the checker at the
+It opens a tmux window (`dev-agents repo1 repo2`: one each, for unrelated jobs side by side): Claude on the left, the checker at the
 top right (other subagents until it starts), build/test/flash output at the bottom right. The checker
 is a normal Claude session: scroll it, type into it, ask it about its verdict. The checks pane
 only reads files. Several projects can run at once, but they share the
