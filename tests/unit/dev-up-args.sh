@@ -180,5 +180,17 @@ runup "$UP" "$T/ws/app"
 lacks "no token -> no GH_TOKEN" "GH_TOKEN"
 lacks "no token -> no GITHUB_TOKEN" "GITHUB_TOKEN"
 
+# --- git identity: the host's own, else (WSL) the Windows one ---
+mkdir -p "$T/win" "$T/wbin"; git config -f "$T/win/.gitconfig" user.name "Win User"; git config -f "$T/win/.gitconfig" user.email win@example.invalid
+printf '#!/bin/sh\necho "C:\\\\win"\n' > "$T/wbin/cmd.exe"; printf '#!/bin/sh\necho "%s/win"\n' "$T" > "$T/wbin/wslpath"; chmod +x "$T/wbin/"*
+runup GIT_CONFIG_NOSYSTEM=1 PATH="$T/wbin:$PATH" "$UP" "$T/ws/app"
+expect "no identity in WSL: the Windows name" "GIT_AUTHOR_NAME=Win User"
+expect "no identity in WSL: the Windows email" "GIT_COMMITTER_EMAIL=win@example.invalid"
+git config -f "$H/.gitconfig" user.name "Own"; git config -f "$H/.gitconfig" user.email own@example.invalid
+runup GIT_CONFIG_NOSYSTEM=1 PATH="$T/wbin:$PATH" "$UP" "$T/ws/app"
+expect "own identity wins" "GIT_AUTHOR_EMAIL=own@example.invalid"; rm "$H/.gitconfig"
+runup GIT_CONFIG_NOSYSTEM=1 "$UP" "$T/ws/app"
+check "no identity anywhere: warns" 1 "$(grep -c 'no git identity' "$T/err")"
+
 [ "$fails" -eq 0 ] || { echo "$fails failure(s)" >&2; exit 1; }
 echo "dev-up-args: all passed"

@@ -114,8 +114,12 @@ CLAUDE_CREDS="${DEV_CLAUDE_CREDS:-$CLAUDE_DIR/.credentials.json}"
 # WSL has a home of its own, and its login expires unnoticed while Windows stays logged in.
 # Without a renewable login here, use the Windows one: the same file, never a copy, because
 # renewing one copy invalidates the other.
-if [ -z "${DEV_CLAUDE_CREDS:-}" ] && ! grep -qs '"refreshToken" *: *"[^"]' "$CLAUDE_CREDS" && command -v cmd.exe >/dev/null && command -v wslpath >/dev/null; then
-    win_home="$(cd /mnt/c 2>/dev/null && wslpath "$(cmd.exe /c 'echo %USERPROFILE%' 2>/dev/null | tr -d '\r')" 2>/dev/null)"
+win_home() { # the Windows home as a WSL path; nothing outside WSL
+    command -v cmd.exe >/dev/null && command -v wslpath >/dev/null || return 0
+    ( cd /mnt/c 2>/dev/null; wslpath "$(cmd.exe /c 'echo %USERPROFILE%' 2>/dev/null | tr -d '\r')" 2>/dev/null ) || true
+}
+if [ -z "${DEV_CLAUDE_CREDS:-}" ] && ! grep -qs '"refreshToken" *: *"[^"]' "$CLAUDE_CREDS"; then
+    win_home="$(win_home)"
     if [ -n "$win_home" ] && grep -qs '"refreshToken" *: *"[^"]' "$win_home/.claude/.credentials.json"; then
         CLAUDE_CREDS="$win_home/.claude/.credentials.json"
         echo "info: no valid Claude login in WSL; using the Windows one" >&2
@@ -366,6 +370,15 @@ fi
 # (which would drag host-specific credential helpers and paths into the container).
 GIT_NAME="$(git config --global user.name 2>/dev/null || true)"
 GIT_EMAIL="$(git config --global user.email 2>/dev/null || true)"
+# WSL often has none while Windows does. Without one, unattended sessions make one up.
+if [ -z "$GIT_NAME$GIT_EMAIL" ]; then
+    win_gitconfig="$(win_home)/.gitconfig"
+    if [ -f "$win_gitconfig" ]; then
+        GIT_NAME="$(git config -f "$win_gitconfig" user.name 2>/dev/null || true)"
+        GIT_EMAIL="$(git config -f "$win_gitconfig" user.email 2>/dev/null || true)"
+    fi
+    [ -n "$GIT_EMAIL" ] || echo "WARN: no git identity on this host (git config --global user.name / user.email); commits made inside will lack yours." >&2
+fi
 if [ -n "$GIT_NAME" ]; then
     ENV_ARGS+=(-e "GIT_AUTHOR_NAME=$GIT_NAME" -e "GIT_COMMITTER_NAME=$GIT_NAME")
 fi
