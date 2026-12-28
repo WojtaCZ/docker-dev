@@ -73,6 +73,12 @@ project so the next session continues instead of rediscovering: `<project>/.clau
   say so and continue from it; check the repo (`git status`, files) before trusting it.
 - Notes record work state, not secrets.
 
+## Before starting
+
+Clear request with an obvious check: just do it. Unclear, large, hardware-changing or
+unattended: skill `intake`. It replaces superpowers' brainstorming and writing-plans in
+every repo, unless the user asks for those by name.
+
 ## Landing changes (repos with a `.land.json`)
 
 There the user's request already authorises merging and pushing: when the work is done,

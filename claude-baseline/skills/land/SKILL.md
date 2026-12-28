@@ -14,8 +14,8 @@ result. Do not ask, and do not show the merge/PR menu. You write; a separate che
 2. `land verify` (Bash timeout 600000, or in the background if it is slower). It runs the
    repo's checks, and flashes and tests the board when one is configured. Fix failures and
    repeat; this costs no checker run.
-3. `land check "<request>"` (Bash timeout 600000). Give the user's request in their words, or
-   the spec path; never explain your solution or say what to ignore. In a `dev-agents` window
+3. `land check "<request>"` (Bash timeout 600000). Give the request file if `intake` wrote one
+   for this request, else the user's request in their words; never explain your solution or say what to ignore. In a `dev-agents` window
    it runs the checker as its own Claude session in the docked pane and waits for the report;
    on exit code 4 run it again to keep waiting. Elsewhere it prints a prompt: spawn the
    `checker` subagent with it and **`model: sonnet` in the call** (the pacing hook refuses

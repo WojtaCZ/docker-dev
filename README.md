@@ -119,10 +119,13 @@ merged PRs through `gh`. None of it goes to Trail.
 In a repo that has opted in, Claude implements a request, has it checked, and merges and
 pushes it without asking. Design: `docs/superpowers/plans/2026-12-27-land-gate.md`.
 
-1. The main session writes the change on a branch. It is the only agent that edits code.
-2. `land verify` runs the repo's own checks and, if configured, flashes and tests the board.
-3. `land check` starts a fresh `checker` agent (Sonnet), which gets the request and the diff and tries to break it.
-4. `land` pushes exactly that commit to the base branch, never forced, and prints the undo
+1. If the request is unclear, large or will run unattended, the `intake` skill first asks its
+   questions and writes `.claude-notes/request.md`: your words, the answers, the acceptance checks.
+2. The main session writes the change on a branch. It is the only agent that edits code.
+3. `land verify` runs the repo's own checks and, if configured, flashes and tests the board.
+4. `land check` starts a fresh `checker` agent (Sonnet), which gets the request and the diff and tries to break it.
+   A PASS counts only for the request it was given; a FAIL stays with its commit.
+5. `land` pushes exactly that commit to the base branch, never forced, and prints the undo
    command. Three failed checks on a branch stop the work until you type `! land reset`.
 
 Opt in: run `land init` in the repo (once per clone), then commit and push a `.land.json` yourself:

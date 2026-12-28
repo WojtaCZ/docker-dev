@@ -225,3 +225,4 @@ bin|dev-agents|
 bin|land|
 doctor|50-land.sh|
 skill|land|
+skill|intake|
