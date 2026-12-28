@@ -5,7 +5,7 @@ set -uo pipefail
 
 emit() { echo "$1|$2|$3"; }
 
-for b in land dev-agents dev-queue agent-feed tmux; do
+for b in land dev-agents dev-queue agent-feed heal-claude-json tmux; do
     if command -v "$b" >/dev/null 2>&1; then emit OK "$b" "$(command -v "$b")"; else emit FAIL "$b" "$b is not on PATH"; fi
 done
 if [ -f "$HOME/.claude/agents/checker.md" ]; then

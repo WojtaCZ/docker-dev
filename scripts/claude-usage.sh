@@ -33,7 +33,14 @@ probe() {
 
     alive()  { tmux has-session -t "$SESSION" 2>/dev/null; }
     screen() { tmux capture-pane -p -t "$SESSION" 2>/dev/null; }
-    trap 'tmux kill-session -t "$SESSION" 2>/dev/null' EXIT
+    # Let claude quit by itself: killed while it writes ~/.claude.json, it leaves half a file.
+    quit() {
+        local i
+        alive && tmux send-keys -t "$SESSION" C-c 2>/dev/null && sleep 0.2 && tmux send-keys -t "$SESSION" C-c 2>/dev/null
+        for ((i = 0; i < 20; i++)); do alive || return 0; sleep 0.2; done
+        tmux kill-session -t "$SESSION" 2>/dev/null
+    }
+    trap quit EXIT
     dump_screen() { echo "claude-usage: last screen was:" >&2; screen | sed '/^[[:space:]]*$/d' | tail -n 20 >&2; }
     wait_for() {
         local i
@@ -177,7 +184,10 @@ if s:
         out.append(f"burn rate: {rate*3600:.1f}%/h -> projected {projected:.0f}% at reset")
         if rate > 0 and pct < 100:
             out.append(f"at this rate the limit is hit in {(100-pct)/rate/60:.0f} min")
-        if pct >= 100: verdict = "CRITICAL"
+        # dev-queue sessions wait for the reset by themselves, so a projection is no reason
+        # to stop; the last 10 % stay for the user.
+        if os.environ.get("DEV_QUEUE"): verdict = "CRITICAL" if pct >= 90 else "FAST" if projected > 100 else "OK"
+        elif pct >= 100: verdict = "CRITICAL"
         elif projected >= 115 or (pct >= 90 and remaining > 1800): verdict = "FAST" if ack else "CRITICAL"
         elif projected > 100: verdict = "FAST"
         elif projected < 75 and elapsed > 1800: verdict = "SLOW"

@@ -54,6 +54,8 @@ if [ -f /host-claude-auth.json ]; then
     ln -sfn /host-claude-auth.json "$HOME/.claude.json"
 fi
 
+heal-claude-json || true
+
 if [ -d /host-claude-dir ]; then
     for shared in projects memory .credentials.json; do
         src="/host-claude-dir/${shared}"

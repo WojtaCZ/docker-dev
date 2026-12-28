@@ -24,6 +24,7 @@ ROOT="$(cd "$ROOT" 2>/dev/null && pwd -P)" || { echo "dev-queue: no such directo
 Q="$ROOT/.claude-notes/queue"
 MAX_WAIT_MS=19800000   # 5.5 h: waits out the 5-hour limit, not a weekly one
 POLL="${DEV_QUEUE_POLL:-3}"
+export DEV_QUEUE=1      # claude-usage: stop at 90 % used, not at a projection
 
 die() { echo "dev-queue: $*" >&2; exit 1; }
 say() { echo "[$(date +%T)] $*"; }
@@ -104,13 +105,14 @@ wait_pace() { # 0 if it had to wait
     local waited=1
     command -v claude-usage >/dev/null || return 1
     while timeout "${DEV_QUEUE_PACE_TIMEOUT:-60}" claude-usage pace 2>/dev/null | grep -q '^VERDICT=CRITICAL'; do
-        [ "$waited" = 0 ] || say "usage pace is CRITICAL; waiting for the window to reset"
+        [ "$waited" = 0 ] || say "usage pace is CRITICAL; waiting for the window to reset (90 % is used; the rest is yours)"
         waited=0; sleep "${DEV_QUEUE_PACE_POLL:-600}"
     done
     return "$waited"
 }
 session() { # session <id> <prompt> : prints the final message; 1 = the session itself failed
     local d="$Q/$1" how
+    command -v heal-claude-json >/dev/null && heal-claude-json
     if [ -s "$d/session" ]; then how=--resume; else cat /proc/sys/kernel/random/uuid > "$d/session"; how=--session-id; fi
     # An API key in the environment would be billed instead of the subscription.
     ( cd "$ROOT" && env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN CLAUDE_CODE_RETRY_WATCHDOG=1 \

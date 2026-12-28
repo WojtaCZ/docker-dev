@@ -58,7 +58,7 @@ for b in wl-paste xclip; do
 done
 
 echo "== landing gate and agent view =="
-for b in land dev-agents dev-queue agent-feed; do command -v "$b" >/dev/null || fail "missing: $b"; done
+for b in land dev-agents dev-queue agent-feed heal-claude-json; do command -v "$b" >/dev/null || fail "missing: $b"; done
 grep -q '^name: checker$' "$HOME/.claude/agents/checker.md" || fail "checker agent missing"
 [ -f "$HOME/.claude/skills/land/SKILL.md" ] || fail "land skill missing"
 [ -f "$HOME/.claude/skills/intake/SKILL.md" ] || fail "intake skill missing"

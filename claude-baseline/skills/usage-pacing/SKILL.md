@@ -23,6 +23,7 @@ The last line is `VERDICT=`:
 |---|---|---|
 | `CRITICAL` | limit hit long before the reset (projected ≥115 %, or ≥90 % used with >30 min left) | **Stop.** Finish only the step in progress, then report the numbers to the user and ask how to proceed. If they say continue, run `claude-usage ack`. |
 | `FAST` | projected >100 % at reset, or weekly ≥95 % | Throttle: no new parallel agents or workflows, delegate to Sonnet/Haiku, use targeted reads (offsets, grep) over whole files, shorter turns. Say so in one line. |
+| (in `dev-queue`) | `CRITICAL` only from 90 % used; below that carry on, the session waits for a reset by itself | End with `TASK: PAUSED`. |
 | `OK` | on track to finish at 75–100 % | Carry on. |
 | `SLOW` | projected <75 % with >30 min of the window gone | Headroom: where the task benefits, be more thorough (verification passes, parallel agents). Don't invent work. |
 | `UNKNOWN` | no sample yet | Run `claude-usage pace`. |

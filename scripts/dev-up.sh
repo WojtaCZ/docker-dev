@@ -40,6 +40,8 @@
 #                          kept apart from the host's ~/.claude so pids and
 #                          sessions of the two never collide. Also holds tmp/, the
 #                          persisted Claude scratchpads
+#   DEV_CLAUDE_CREDS=<f>   Claude login file to share (default: ~/.claude/.credentials.json; in
+#                          WSL the Windows one when that has no valid login)
 #   DEV_NOTIFY_URL=<url>   dev-queue POSTs a short message here when a task ends (ntfy topic)
 #   DEV_SCRATCH_DAYS=<n>   prune persisted scratchpads idle for n days (default 14)
 #   DEV_CLIPBOARD=0        don't forward the host display socket (Wayland, else X11);
@@ -108,7 +110,17 @@ fi
 
 CLAUDE_JSON="$HOME/.claude.json"
 CLAUDE_DIR="$HOME/.claude"
-CLAUDE_CREDS="$CLAUDE_DIR/.credentials.json"
+CLAUDE_CREDS="${DEV_CLAUDE_CREDS:-$CLAUDE_DIR/.credentials.json}"
+# WSL has a home of its own, and its login expires unnoticed while Windows stays logged in.
+# Without a renewable login here, use the Windows one: the same file, never a copy, because
+# renewing one copy invalidates the other.
+if [ -z "${DEV_CLAUDE_CREDS:-}" ] && ! grep -qs '"refreshToken" *: *"[^"]' "$CLAUDE_CREDS" && command -v cmd.exe >/dev/null && command -v wslpath >/dev/null; then
+    win_home="$(cd /mnt/c 2>/dev/null && wslpath "$(cmd.exe /c 'echo %USERPROFILE%' 2>/dev/null | tr -d '\r')" 2>/dev/null)"
+    if [ -n "$win_home" ] && grep -qs '"refreshToken" *: *"[^"]' "$win_home/.claude/.credentials.json"; then
+        CLAUDE_CREDS="$win_home/.claude/.credentials.json"
+        echo "info: no valid Claude login in WSL; using the Windows one" >&2
+    fi
+fi
 STATE_DIR="${DEV_STATE_DIR:-$HOME/.claude-dev}"
 if [ ! -f "$CLAUDE_JSON" ]; then
     echo "WARN: $CLAUDE_JSON not found. Run 'claude' on the host at least once." >&2
