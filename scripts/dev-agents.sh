@@ -41,9 +41,10 @@ for arg in "$@"; do
 
     name="$(basename "$dir" | tr -c 'A-Za-z0-9_\n-' '_')"
     q="$(printf %q "$dir")"
-    # The pane keeps a shell after claude exits, so its last output stays readable.
+    # The pane keeps a shell after claude exits, so its last output stays readable;
+    # the trap keeps it also after Ctrl-C, which would close the pane.
     # Exported here and not with `tmux new-session -e`, which would reach the other panes too.
-    run="export DEV_ROLE=chat DEV_QUEUE_ROOT=$q; $CMD; exec ${SHELL:-bash}"
+    run="trap : INT; export DEV_ROLE=chat DEV_QUEUE_ROOT=$q; $CMD; exec ${SHELL:-bash}"
     if tmux has-session -t "=$S" 2>/dev/null; then
         left="$(tmux new-window -P -F '#{pane_id}' -t "=$S:" -n "$name" -c "$dir" "$run")"
     else
@@ -54,7 +55,7 @@ for arg in "$@"; do
         tmux set-option -t "=$S:" status-right '#(DEV_QUEUE_ROOT=#{q:@dir} dev-queue bar) | #(claude-usage bar) | "#{=21:pane_title}" %H:%M %d-%b-%y'
     fi
     tmux set-option -w -t "$left" @dir "$dir"
-    worker="$(tmux split-window -d -h -l 45% -P -F '#{pane_id}' -t "$left" -c "$dir" "export DEV_QUEUE_ROOT=$q; $WORKER; exec ${SHELL:-bash}")"
+    worker="$(tmux split-window -d -h -l 45% -P -F '#{pane_id}' -t "$left" -c "$dir" "trap : INT; export DEV_QUEUE_ROOT=$q; $WORKER; exec ${SHELL:-bash}")"
     right="$(tmux split-window -d -v -l 65% -P -F '#{pane_id}' -t "$worker" -c "$dir" "agent-feed agents $q")"
     low="$(tmux split-window -d -v -l 45% -P -F '#{pane_id}' -t "$right" -c "$dir" "agent-feed checks $q")"
     # Label the panes. Not with the pane title: programs in the pane overwrite that.

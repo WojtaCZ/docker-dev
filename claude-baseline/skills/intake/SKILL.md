@@ -103,6 +103,7 @@ ask and queue; you never do the work. The user may clear the conversation after 
 3. **Does it need an open task's work?** It does when it uses, changes or tests something that task
    adds or changes, or the user says "then", "also there", "the new ...". Queue it with `--after <id>`. Not sure: also
    `--after`, waiting costs little. Merely in the same repo: no. If that task is blocked on a question, ask it now too.
+   Finished tasks marked "not landed" count too: `--after` the newest one that touched the same files, or the branches conflict.
    Something that changes the task that is running is a new task `--after` it; a waiting one: cancel it and queue it anew.
 4. **Ask, once** (step 2 above), never what an open task's request already answers.
 5. **Queue it.** The request must make sense without this conversation, under 60 lines:

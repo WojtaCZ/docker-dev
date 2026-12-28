@@ -40,7 +40,9 @@ has "agent pane is live" "checker abcdef12" "$(tmux capture-pane -p -t agents.2)
 has "checks pane is live" "Checks" "$(tmux capture-pane -p -t agents.3)"
 echo "new output" >> "$LAND_STATE/live/my proj.log"; sleep 2
 has "checks pane follows" "new output" "$(tmux capture-pane -p -t agents.3)"
-dev-agents "$T/two" "$T/my proj"
+DEV_AGENTS_WORKER="sleep 100" dev-agents "$T/two" "$T/my proj"; sleep 1
+tmux send-keys -t agents:two.1 C-c; sleep 1; tmux send-keys -t agents:two.1 'echo "still=$DEV_QUEUE_ROOT"' Enter; sleep 1
+has "Ctrl-C leaves a shell in the worker pane" "still=$T/two" "$(tmux capture-pane -p -J -t agents:two.1)"
 is "a second project adds a window, a repeated one does not" 2 "$(tmux list-windows -t agents | wc -l)"
 
 [ "$fails" = 0 ] && echo "dev-agents: all passed" || exit 1
