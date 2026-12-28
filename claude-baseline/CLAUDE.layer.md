@@ -84,7 +84,8 @@ It replaces superpowers' brainstorming and writing-plans unless the user names t
 There the user's request already authorises merging and pushing: when the work is done,
 use the `land` skill (`land verify`, `land check`, `land`). This replaces
 superpowers' finishing menu and final reviewer; execute plans inline, without implementer
-or reviewer subagents, unless the user asks for them. Repos without `.land.json`: as usual, stop at a branch.
+or reviewer subagents, unless the user asks for them. No `.land.json` yet: `intake` sets the
+repo up; outside it, stop at a branch.
 
 ## Paths and persistence
 

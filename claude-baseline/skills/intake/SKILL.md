@@ -40,11 +40,11 @@ Take the cheapest that can prove the behaviour; add the next only for what is le
 | Web (`.web-profile.json`, `package.json`, `composer.json`) | `web test`; Playwright for what the user sees. Never a board |
 | Desktop or CLI | Its test suite; run the program once |
 
-- No test setup yet: add the smallest one that fits. If `.land.json` does not run it, say so in
-  your report with the line to add: only the user changes that file.
-- Board self-test: the firmware runs its cases and repeats the profile's existing `testPass`
-  text only when all pass. Add cases there and leave the profile alone; changing it needs the
-  user (`land allow-bench`).
+- Setting up is your job, never the user's homework. No tests yet: add the smallest suite that
+  fits. No `.land.json`, or it does not run your suite: skill `land`, "Setting a repo up".
+- Board self-test: the firmware runs its cases and, only when all pass, repeats a line such as
+  `SELFTEST PASS`. Put that text in the profile as `testPass` if it is missing (`mcu test`
+  refuses without it). Changing how the board is flashed still needs the user.
 - What only an eye, ear or instrument can judge: test what you can, list the rest as
   "not verified" in the report. Do not claim it works.
 
@@ -66,7 +66,7 @@ Split into separate requests only when the parts are useful alone.
 
 Nobody answers. The last line of your final message must be one of these:
 
-- `TASK: DONE`: every repo landed, or is on its branch if it has no `.land.json`. The queue checks.
+- `TASK: DONE`: every repo landed, or is on its branch where setup says not to land. The queue checks.
 - `TASK: BLOCKED <the question, with your proposed answer>`: step 2 says ask, `land` says only the
   user can go on, a probe is missing, or a repo has uncommitted changes that are not yours.
   Commit your work on its branch first.

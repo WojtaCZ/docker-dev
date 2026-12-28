@@ -112,6 +112,14 @@ expect "old config still applies" 1 "FAILED" land verify
 fresh "$CFG"; echo '{"base":"main","verify":["true"]}' > .land.json; git commit -qam "loosen"
 land verify >/dev/null 2>&1; verdict PASS "$(sha)"; expect "config change is not landed" 1 ".land.json" land
 
+fresh "$CFG"; echo '{"base":"main","verify":["grep -qx ok result","echo extra-check"]}' > .land.json; git commit -qam "stricter"
+expect "added check runs at once" 0 "extra-check" land verify; verdict PASS "$(sha)"; expect "adding checks lands" 0 "git revert" land
+fresh "$CFG"; echo '{"base":"main","verify":["false","grep -qx ok result"]}' > .land.json; git commit -qam "stricter"
+expect "an added check can fail" 1 "FAILED" land verify
+fresh ""; echo '{"base":"main","verify":["grep -qx ok result"]}' > .land.json; git add -A; git commit -qm setup
+expect "first setup: verified by its own checks" 0 "land check" land verify; expect "still needs the checker" 1 "checker" land
+verdict PASS "$(sha)"; expect "first setup lands" 0 "git revert" land
+
 echo "== retries are bounded =="
 fresh "$CFG"
 for i in 1 2 3; do echo "$i" >> code.txt; git commit -qam "try $i"; verdict FAIL "$(sha)"; done
@@ -152,6 +160,7 @@ expect "Claude can push a branch" 0 "" git push origin feat
 expect "the user can push base" 0 "" env -u CLAUDECODE git push origin HEAD:main
 fresh "$CFG"; echo '#!/bin/sh' > .git/hooks/pre-push; expect "existing hook is kept" 1 "pre-push" land init
 is "hook unchanged" '#!/bin/sh' "$(cat .git/hooks/pre-push)"
+fresh ""; git remote set-head origin main; expect "init on a feature branch guards the real base" 0 "for base 'main'" land init
 fresh "$CFG"; git config core.hooksPath .husky; expect "core.hooksPath is respected" 1 "hooksPath" land init
 
 echo "== guard =="
@@ -236,6 +245,9 @@ expect "docs do not flash" 0 "" land verify; is "nothing flashed" "" "$(flashed)
 fresh "$BP"; echo '{}' > .mcu-profile.json; git add -A; git commit -qm p
 expect "changed flash commands: refused" 1 "allow-bench" land verify; is "nothing flashed" "" "$(flashed)"
 expect "user allows this commit" 0 "" land allow-bench; expect "then it flashes" 0 "" land verify; is "flashed" AAA1 "$(flashed)"
+fresh "$BP"; git switch -q main; echo '{"flash":"x","testFail":"P"}' > .mcu-profile.json; git add -A; git commit -qm p; env -u CLAUDECODE git push -q origin main; git switch -qC feat
+echo '{"flash":"x","testFail":"P","testPass":"OK"}' > .mcu-profile.json; git commit -qam tp; expect "setting testPass needs no user" 0 "" land verify; is "flashed" AAA1 "$(flashed)"
+echo '{"flash":"y","testFail":"P","testPass":"OK"}' > .mcu-profile.json; git commit -qam fl; expect "changing the flash command does" 1 "allow-bench" land verify; is "nothing flashed" "" "$(flashed)"
 fresh "$BP"; echo 'FLASH->OPTR = 0;' > ob.c; git add -A; git commit -qm ob
 expect "option-byte code: refused" 1 "allow-bench" land verify; is "nothing flashed" "" "$(flashed)"
 BF='{"base":"main","verify":["true"],"bench":{"probe":"AAA1","commands":["echo $LAND_PROBE >> ../flash.log"],"paths":["fw/"]}}'

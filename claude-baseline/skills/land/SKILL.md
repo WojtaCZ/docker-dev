@@ -39,10 +39,15 @@ without a verdict, run step 3 once more, then stop.
 
 If `origin/<base>` moved: merge it into the branch, then verify and check again.
 
-## Opting a repo in (only when the user asks)
+## Setting a repo up
 
-`land init` installs the pre-push hook and lists connected probes. Write `.land.json`; the
-user commits and pushes it to the base branch:
+Yours to do, not the user's: when `intake` or a queued task works in a repo without
+`.land.json`, or the user asks. Do it as the first commit on the feature branch; it lands with
+the feature. **Not** when the repo is not the user's own (upstream, fork, someone else's
+project), or when a push to its base branch deploys, releases or publishes something (look in
+the CI files): then stop at the branch, say why, and give the `.land.json` you would add.
+
+`land init` installs the pre-push hook and lists connected probes. Then write `.land.json`:
 
 ```json
 { "base": "main",
@@ -60,4 +65,6 @@ user commits and pushes it to the base branch:
   Before flashing, check the chip ID, since a probe can be moved to another board. Add a
   command that reads the board's output and fails when it is wrong; flashing alone proves
   little.
-- Check first what a push to the base branch sets off (CI, published images) and tell the user.
+- Add `bench` only if exactly one probe is connected and the chip ID you read through it is
+  this repo's chip. Otherwise leave it out and say so.
+- Later you may add checks, also for a new test suite. `land` refuses removed or altered ones.

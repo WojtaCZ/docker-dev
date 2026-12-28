@@ -128,7 +128,9 @@ pushes it without asking. Design: `docs/superpowers/plans/2026-12-27-land-gate.m
 5. `land` pushes exactly that commit to the base branch, never forced, and prints the undo
    command. Three failed checks on a branch stop the work until you type `! land reset`.
 
-Opt in: run `land init` in the repo (once per clone), then commit and push a `.land.json` yourself:
+Agents set a repo up themselves the first time a feature or queued task needs it: test suite,
+`testPass`, `.land.json`. They stop at a branch in repos that are not yours, or where a push to
+the base branch deploys or publishes. They may add checks later, never remove one. By hand:
 
 ```json
 { "base": "main",
@@ -164,7 +166,7 @@ dev-queue answer 3 "use percent"  # a blocked task goes on
 One fresh Claude session per request, one request at a time. A request can span repos below the
 workspace (firmware and its website): give it as **one** request and start the container on the
 folder that holds both. Each repo gets its own branch, tests and checker, and nothing lands
-before all have passed. Repos without `.land.json` end on a branch. The queue checks itself that the
+before all have passed. The queue checks itself that the
 work is on origin. A task that needs you is set aside with its question. `DEV_NOTIFY_URL` (for
 example an ntfy topic) gets a short message when a task ends; it contains the question or result.
 

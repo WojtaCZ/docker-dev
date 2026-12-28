@@ -11,7 +11,8 @@
 #   land allow-bench  USER ONLY: allow HEAD to be flashed although it touches flash settings
 #   land hook         Claude Code hook (SubagentStop, Stop: record verdict; PreToolUse: guard)
 #
-# .land.json (read from origin/<base>, so a change cannot loosen its own gate):
+# .land.json (read from origin/<base>, so a change cannot loosen its own gate; it may bring
+# the first one, or add checks to it):
 #   { "base": "main", "verify": ["cmd", ...],
 #     "bench": { "probe": "<USB serial>", "commands": ["cmd using $LAND_PROBE", ...],
 #                "paths": ["fw/"] } }     (paths: optional, only changes below them need the board)
@@ -132,17 +133,25 @@ HOOK
     chmod +x "$f"
 }
 
+stricter() { # does config $2 keep everything config $1 demands? (it may add checks)
+    jq -en --argjson a "$1" --argjson b "${2:-null}" '
+        ($b | type == "object") and $a.base == $b.base and (($a.verify - $b.verify) == [])
+        and ($a.bench == null or ($b.bench != null and $a.bench.probe == $b.bench.probe
+             and $a.bench.paths == $b.bench.paths and (($a.bench.commands - $b.bench.commands) == [])))' >/dev/null 2>&1
+}
 load() { # fetch, then read the config from origin/<base>
-    local guess
+    local guess new
     guess="$(jq -r '.base // empty' .land.json 2>/dev/null)"
     [ -n "$guess" ] || guess="$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null | sed 's#^origin/##')"
     if [ -z "$guess" ] || ! git fetch -q origin "+refs/heads/$guess:refs/remotes/origin/$guess" 2>/dev/null \
-       || ! CFG="$(git show "origin/$guess:.land.json" 2>/dev/null)"; then
+       || ! { CFG="$(git show "origin/$guess:.land.json" 2>/dev/null)" || CFG="$(git show HEAD:.land.json 2>/dev/null)"; }; then
         echo "land: $REPO_NAME is not opted in (no .land.json on origin/${guess:-?}, or origin is unreachable). Stop at the branch and report." >&2
         exit 3
     fi
     BASE="$(jq -r '.base // empty' <<< "$CFG" 2>/dev/null)"
     [ "$BASE" = "$guess" ] || refuse ".land.json on origin/$guess names base '$BASE'"
+    new="$(git show HEAD:.land.json 2>/dev/null)"
+    if [ "$new" != "$CFG" ] && stricter "$CFG" "$new"; then CFG="$new"; fi
     jq -e '(.verify | type == "array" and length > 0) and (all(.verify[]; type == "string" and length > 0))' <<< "$CFG" >/dev/null 2>&1 \
         || refuse ".land.json needs a non-empty \"verify\" list"
     SHA="$(git rev-parse HEAD)"
@@ -203,12 +212,17 @@ probes() { # "<serial>" of every connected debug probe
         printf '%s\n' "${id:-(no-serial)}"
     done
 }
+same_flashing() { # a profile that differs only in what the test expects does not change flashing
+    local keep='del(.testPass, .testFail, .testTimeout, .hostTest, .sizeBudget)' a b
+    case "$1" in *.mcu-profile.json) ;; *) return 1 ;; esac
+    a="$(git show "origin/$BASE:$1" 2>/dev/null | jq -eS "$keep" 2>/dev/null)" && b="$(git show "HEAD:$1" 2>/dev/null | jq -eS "$keep" 2>/dev/null)" && [ "$a" = "$b" ]
+}
 bench() {
     local probe all cmd risky diff
     probe="$(jq -r '.bench.probe // empty' <<< "$CFG")"
     [ -n "$probe" ] || refuse "\"bench\" needs \"probe\": the USB serial of the board's debug probe"
     if [ ! -e "$STATE/bench-ok/$SHA" ]; then
-        risky="$(changed | grep -E '(^|/)(\.mcu-profile\.json|[^/]*openocd[^/]*|[^/]*\.cfg)$')"
+        risky="$(changed | grep -E '(^|/)(\.mcu-profile\.json|[^/]*openocd[^/]*|[^/]*\.cfg)$' | while IFS= read -r f; do same_flashing "$f" || echo "$f"; done)"
         diff="$(git diff --submodule=diff "origin/$BASE" HEAD)" || refuse "cannot read the diff"
         ! grep -qE '^Submodule .*(commits not present|not checked out|not initialized)' <<< "$diff" \
             || risky="$risky a submodule change that cannot be read here (git submodule update --init)"
@@ -300,7 +314,7 @@ check() {
             env -u TMUX tmux set-option -p -t "$pane" @check "$SHA $key"
             # A session of its own, without the writer's work notes. In the window's folder, like the writer:
             # another folder would stop it at Claude's "Trust this folder?" question. The shell keeps the pane open afterwards.
-            env -u TMUX tmux respawn-pane -k -t "$pane" -c "$(env -u TMUX tmux display -p -t "$pane" '#{@dir}')" -e LAND_CHECK_SHA="$SHA" -e DEV_NOTES=0 -e DEV_TRAIL=0 \
+            env -u TMUX tmux respawn-pane -k -t "$pane" -c "$(env -u TMUX tmux display -p -t "$pane" '#{@dir}')" -e LAND_CHECK_SHA="$SHA" -e DEV_NOTES=0 -e DEV_TRAIL=0 -e DEV_QUEUE="${DEV_QUEUE:-}" \
                 "${LAND_CHECKER_CMD:-claude --agent checker --model sonnet --permission-mode auto} \"\$(cat $(printf %q "$file"))\"; touch $(printf %q "$none"); exec bash" \
                 || refuse "could not start the checker in its pane"
             say "checker started on $SHA"
@@ -331,7 +345,9 @@ land() {
             *) refuse "the checker has not passed $SHA" ;;
         esac
     fi
-    ! changed | grep -qxF .land.json || refuse "this change edits .land.json; only the user pushes that"
+    if changed | grep -qxF .land.json && [ "$CFG" != "$(git show HEAD:.land.json 2>/dev/null)" ]; then
+        refuse "this change removes or alters a check in .land.json; only the user pushes that. Adding checks is fine"
+    fi
     install_hook "$BASE" || refuse "no pre-push hook"
     old="$(git rev-parse "origin/$BASE")"
     LAND_SHA="$SHA" git push -q --recurse-submodules=check origin "$SHA:refs/heads/$BASE" || refuse "push failed; nothing landed"
@@ -355,6 +371,7 @@ status() {
 init() {
     local base
     base="$(jq -r '.base // empty' .land.json 2>/dev/null)"
+    [ -n "$base" ] || base="$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null | sed 's#^origin/##')"
     [ -n "$base" ] || base="$(git branch --show-current)"
     install_hook "$base" || exit 1
     echo "land: pre-push hook installed for base '$base'"
@@ -372,6 +389,6 @@ allow_bench() { load; mkdir -p "$STATE/bench-ok"; touch "$STATE/bench-ok/$SHA"; 
 
 case "${1:-land}" in
     verify) verify ;; check) shift; check "$*" ;; land) land ;; status) status ;; init) init ;; reset) reset ;; allow-bench) allow_bench ;;
-    -h|--help|help) sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//' ;;
+    -h|--help|help) sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//' ;;
     *) echo "land: unknown command '$1'" >&2; exit 1 ;;
 esac
