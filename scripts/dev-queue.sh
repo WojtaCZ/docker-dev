@@ -58,8 +58,8 @@ needs() { # needs <a> <b>: does a wait for b, directly or not?
     return 1
 }
 ids() { # check and normalise ids: "3,4" -> "003 004"
-    local a n out=""
-    for a in ${*//,/ }; do n="$(num "$a")" && [ -f "$Q/$n/state" ] || die "no such task: $a"; out+="$n "; done
+    local a n out="" list="$*"
+    for a in ${list//,/ }; do n="$(num "$a")" && [ -f "$Q/$n/state" ] || die "no such task: $a"; out+="$n "; done
     echo "${out% }"
 }
 add() {

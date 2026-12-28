@@ -113,7 +113,7 @@ echo "== the worker in the background =="
 dev-queue add leftovers >/dev/null; dev-queue add next >/dev/null
 printf '%s\n' "echo junk >> \$DEV_QUEUE_ROOT/web/a; echo 'TASK: DONE'" "echo 'TASK: BLOCKED q'" CRASH CRASH "echo 'TASK: BLOCKED r'" > "$T/script"
 DEV_QUEUE_POLL=0.2 DEV_QUEUE_RETRY=1 dev-queue run >/dev/null 2>&1 & wpid=$!
-till() { local i; for i in $(seq 100); do "$@" && return; sleep 0.1; done; }
+till() { for _ in $(seq 100); do "$@" && return; sleep 0.1; done; }
 blocked() { [ "$(st "$1")" = blocked ]; }
 till test -s "$Qd/hold"; has "holds on leftovers and says so" "ON HOLD. Task 006 ended with uncommitted" "$(dev-queue status)"; is "next one waits" queued "$(st 007)"
 git -C "$T/ws/web" checkout -q -- a; till blocked 007; is "goes on once they are gone" blocked "$(st 007)"
