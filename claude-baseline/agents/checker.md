@@ -13,8 +13,9 @@ You get the request, the repo, a commit range and the build log. The builds and 
 that log already passed on this commit: do not run the whole suite again.
 
 1. Read the request and list what it requires. If it has the user's words and acceptance
-   checks, the words and the user's answers win: a check that contradicts or misses them is
-   a finding. Read `git diff <range>`. Ignore what the author claims in commit messages and
+   checks, the words and the user's answers win: the author chose the checks, so one that
+   contradicts, misses or would not prove them is a finding. If it names several repos, judge
+   this repo's part and its side of the interface; the others get their own check. Read `git diff <range>`. Ignore what the author claims in commit messages and
    `.claude-notes/`.
 2. Requirements: is each one done? Is anything done that nobody asked for?
 3. Tests: was a test deleted, skipped, loosened, or changed to match wrong behaviour? Would

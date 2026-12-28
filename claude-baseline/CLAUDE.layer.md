@@ -75,9 +75,9 @@ project so the next session continues instead of rediscovering: `<project>/.clau
 
 ## Before starting
 
-Clear request with an obvious check: just do it. Unclear, large, hardware-changing or
-unattended: skill `intake`. It replaces superpowers' brainstorming and writing-plans in
-every repo, unless the user asks for those by name.
+Small clear change: just do it. Any other feature, several repos at once, or a queued task
+(`dev-queue`): skill `intake`. You choose approach, tests and pass/fail checks yourself.
+It replaces superpowers' brainstorming and writing-plans unless the user names those.
 
 ## Landing changes (repos with a `.land.json`)
 

@@ -24,6 +24,9 @@ result. Do not ask, and do not show the merge/PR menu. You write; a separate che
    FAIL: fix the findings in a new commit, back to 2. If you are sure a finding is wrong,
    stop and show the user both sides.
 
+Several repos in one request: steps 2 and 3 in every repo first, then `land` in the order the
+request file gives, so a late FAIL does not leave half a feature on main.
+
 The verdict belongs to one commit, so commit everything before step 3. If the checker ends
 without a verdict, run step 3 once more, then stop.
 
@@ -49,6 +52,8 @@ user commits and pushes it to the base branch:
 ```
 
 - `verify` must be able to fail for a wrong change. A build alone is weak: say so.
+- Firmware next to other code in one repo: add `"paths": ["fw/"]` to `bench`, so that only changes
+  below them flash the board.
 - `bench` is optional. The probe needs a readable serial (an ST-LINK/V2 often has a binary
   one that openocd cannot match; use a V3). With several probes connected, every command must use `$LAND_PROBE`;
   a plain `mcu flash` takes whichever probe it finds and may program the wrong board.
