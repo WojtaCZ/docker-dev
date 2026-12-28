@@ -238,6 +238,9 @@ expect "changed flash commands: refused" 1 "allow-bench" land verify; is "nothin
 expect "user allows this commit" 0 "" land allow-bench; expect "then it flashes" 0 "" land verify; is "flashed" AAA1 "$(flashed)"
 fresh "$BP"; echo 'FLASH->OPTR = 0;' > ob.c; git add -A; git commit -qm ob
 expect "option-byte code: refused" 1 "allow-bench" land verify; is "nothing flashed" "" "$(flashed)"
+BF='{"base":"main","verify":["true"],"bench":{"probe":"AAA1","commands":["echo $LAND_PROBE >> ../flash.log"],"paths":["fw/"]}}'
+fresh "$BF"; expect "change outside bench.paths: no board" 0 "board not needed" land verify; is "nothing flashed" "" "$(flashed)"
+mkdir -p fw; echo x > fw/a.c; git add -A; git commit -qm fw; expect "change below bench.paths: board" 0 "" land verify; is "flashed" AAA1 "$(flashed)"
 git config --global protocol.file.allow always
 git init -q "$T/lib"; (cd "$T/lib" && echo a > a.c && git add -A && git commit -qm a)
 fresh "$BP"; git switch -q main; git submodule -q add "$T/lib" lib; git commit -qm sub; env -u CLAUDECODE git push -q origin main; git switch -qC feat

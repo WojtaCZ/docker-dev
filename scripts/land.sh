@@ -13,7 +13,8 @@
 #
 # .land.json (read from origin/<base>, so a change cannot loosen its own gate):
 #   { "base": "main", "verify": ["cmd", ...],
-#     "bench": { "probe": "<USB serial>", "commands": ["cmd using $LAND_PROBE", ...] } }
+#     "bench": { "probe": "<USB serial>", "commands": ["cmd using $LAND_PROBE", ...],
+#                "paths": ["fw/"] } }     (paths: optional, only changes below them need the board)
 #
 # State is keyed by commit, so any new commit needs a new check. This guards against
 # mistakes; it is not a security boundary. Tests: tests/unit/land.sh.
@@ -228,6 +229,17 @@ bench() {
     exec 8>&-
 }
 
+bench_wanted() { # is there a bench, and does this change concern it?
+    local p f
+    jq -e '.bench.commands | length > 0' <<< "$CFG" >/dev/null 2>&1 || return 1
+    jq -e '.bench.paths // [] | length > 0' <<< "$CFG" >/dev/null 2>&1 || return 0
+    while IFS= read -r f; do
+        while IFS= read -r p; do case "$f" in "$p"*) return 0 ;; esac; done < <(jq -r '.bench.paths[]' <<< "$CFG")
+    done <<< "$(changed)"
+    say "no change below bench.paths: board not needed"
+    return 1
+}
+
 # ------------------------------------------------------------------------- commands
 verify() {
     local cmd docs=0
@@ -238,7 +250,7 @@ verify() {
     rm -f "$STATE/verified/$SHA"; : > "$STATE/log/$SHA.log"
     docs_only && docs=1
     while IFS= read -r cmd <&7; do run verify "$cmd"; done 7< <(jq -r '.verify[]' <<< "$CFG")
-    if [ "$docs" = 0 ] && jq -e '.bench.commands | length > 0' <<< "$CFG" >/dev/null 2>&1; then bench; fi
+    if [ "$docs" = 0 ] && bench_wanted; then bench; fi
     [ "$(git rev-parse HEAD)" = "$SHA" ] && [ -z "$(dirty)" ] || refuse "the checks changed the working tree; commit or ignore what they write"
     touch "$STATE/verified/$SHA"
     say "verified $SHA"
@@ -360,6 +372,6 @@ allow_bench() { load; mkdir -p "$STATE/bench-ok"; touch "$STATE/bench-ok/$SHA"; 
 
 case "${1:-land}" in
     verify) verify ;; check) shift; check "$*" ;; land) land ;; status) status ;; init) init ;; reset) reset ;; allow-bench) allow_bench ;;
-    -h|--help|help) sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//' ;;
+    -h|--help|help) sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//' ;;
     *) echo "land: unknown command '$1'" >&2; exit 1 ;;
 esac
