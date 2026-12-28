@@ -9,6 +9,8 @@
 # the host and survive anything that happens to the container:
 #   progress.md             the main session: goal, status, next steps, decisions
 #   agents/<name>.md        one file per subagent (no two writers share a file)
+# A queued task has a progress file of its own (DEV_NOTES_FILE, set by dev-queue). The chat of
+# a dev-agents window (DEV_ROLE=chat) gets none: the queue is its memory.
 #
 # Contract (tests/unit/work-notes.sh):
 #   * ALWAYS exits 0; a hook must never break a session.
@@ -29,6 +31,7 @@ dir="$(cd "$dir" 2>/dev/null && pwd -P)" || exit 0
 notes="$dir/.claude-notes"
 
 [ "${DEV_NOTES:-1}" = "0" ] && exit 0
+[ "${DEV_ROLE:-}" = chat ] && exit 0
 [ -e "$dir/.no-notes" ] && exit 0
 [ "$dir" = "/" ] && exit 0
 [ "$dir" = "$(cd "${HOME:-/nonexistent}" 2>/dev/null && pwd -P)" ] && exit 0
@@ -46,10 +49,12 @@ fi
 
 case "$mode" in
 resume)
-    echo "work-notes: $notes (keep progress.md current; see 'Work notes' in your memory)"
-    if [ -s "$notes/progress.md" ]; then
+    progress="${DEV_NOTES_FILE:-$notes/progress.md}"
+    echo "work-notes: $notes (keep $progress current; see 'Work notes' in your memory)"
+    [ -z "${DEV_NOTES_FILE:-}" ] || echo "That file is your progress.md for this queued task. Leave the one in $notes alone."
+    if [ -s "$progress" ]; then
         echo "--- progress.md (last session's state; continue from here) ---"
-        tail -n "$MAX_LINES" "$notes/progress.md"
+        tail -n "$MAX_LINES" "$progress"
         echo "--- end progress.md ---"
     else
         echo "No progress.md yet: create it when you start the task."

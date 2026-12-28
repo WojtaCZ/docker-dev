@@ -81,6 +81,50 @@ go "( $(work web t12); $LAND ); echo 'TASK: DONE'"; is "files of tools around th
 dev-queue add thirteen >/dev/null; mkdir "$T/ws/fresh"; echo x > "$T/ws/fresh/a"
 go "cd \$DEV_QUEUE_ROOT/fresh; git init -q; git add -A; git commit -qm base; git switch -qc t13; echo '{\"base\":\"main\",\"verify\":[\"true\"]}' > .land.json; git add -A; git commit -qm t13; echo 'TASK: DONE'"
 is "repo without a remote: done on a branch" 'done' "$(st 013)"; has "and says why" "no remote" "$(note 013)"
+
+echo "== tasks that build on others =="
+Qd="$T/ws/.claude-notes/queue"; rm -rf "${Qd:?}"/0*
+dev-queue add base >/dev/null
+has "unknown task refused" "no such task" "$(dev-queue add --after 9 x 2>&1)"; is "and nothing queued" 1 "$(ls -d "$Qd"/0* | wc -l)"
+has "says what it waits for" "after 001" "$(printf '## Request (exact words)\n\nuse "the" base\n\n## Builds on\nfoo()\n' | dev-queue add --after 1 -)"
+is "a complete request is kept as it is" 1 "$(grep -c '^## Request' "$Qd/002/request.md")"
+dev-queue add independent >/dev/null
+has "a circle is refused" "waits for" "$(dev-queue after 1 2 2>&1)"
+go "echo 'TASK: BLOCKED which?'" "( $(work web i1); $LAND ); echo 'TASK: DONE'"
+is "waits for the blocked one" queued "$(st 002)"; is "the independent one overtakes it" 'done' "$(st 003)"; is "and the run ends" 0 "$rc"
+s="$(dev-queue status)"; has "status: why it waits" "002  queued, waits for 001 (blocked): use" "$s"; has "status: the question" "which?" "$s"
+has "status: last results" "003  independent -> web: landed" "$s"; has "status: no worker" "NOT RUNNING" "$s"
+is "bar" "tasks: 1 waiting, 1 NEED YOU, worker off" "$(dev-queue bar)"
+dev-queue answer 1 this >/dev/null; : > "$T/calls"
+go "$(work plain b1); echo 'TASK: DONE'" "cd \$DEV_QUEUE_ROOT/plain; git switch -qc b2 b1; echo 2 >> a; git commit -qam b2; echo 'TASK: DONE'"
+is "then it runs" 'done' "$(st 002)"; has "gets the other request" "001/request.md" "$(cat "$T/calls")"; has "and the branch to start from" "Branch b1, commit" "$(cat "$T/calls")"
+has "landed work is recorded as such" landed "$(cat "$Qd/003/result")"
+dev-queue add a >/dev/null; dev-queue add --after 4 b >/dev/null
+has "cancel names who waits" "005" "$(dev-queue cancel 4)"; dev-queue after 5 >/dev/null; is "freed" "" "$(dev-queue status | grep 'waits for')"
+has "a finished task cannot be cancelled" "is done" "$(dev-queue cancel 1 2>&1)"; dev-queue cancel 5 >/dev/null
+go "echo no"; is "cancelled tasks do not run" "echo no" "$(cat "$T/script")"
+
+echo "== the worker in the background =="
+dev-queue add leftovers >/dev/null; dev-queue add next >/dev/null
+printf '%s\n' "echo junk >> \$DEV_QUEUE_ROOT/web/a; echo 'TASK: DONE'" "echo 'TASK: BLOCKED q'" CRASH CRASH "echo 'TASK: BLOCKED r'" > "$T/script"
+DEV_QUEUE_POLL=0.2 DEV_QUEUE_RETRY=1 dev-queue run >/dev/null 2>&1 & wpid=$!
+till() { local i; for i in $(seq 100); do "$@" && return; sleep 0.1; done; }
+blocked() { [ "$(st "$1")" = blocked ]; }
+till test -s "$Qd/hold"; has "holds on leftovers and says so" "ON HOLD. Task 006 ended with uncommitted" "$(dev-queue status)"; is "next one waits" queued "$(st 007)"
+git -C "$T/ws/web" checkout -q -- a; till blocked 007; is "goes on once they are gone" blocked "$(st 007)"
+sleep 0.5; has "worker alive" "Worker: idle" "$(dev-queue status)"
+dev-queue add retry >/dev/null; till blocked 008; is "tries again when Claude does not start" blocked "$(st 008)"
+kill "$wpid"; wait "$wpid" 2>/dev/null; sleep 0.5; has "worker gone: add says so" "NOT running" "$(dev-queue add x)"
+
+echo "== chat hook =="
+hook() { jq -nc --arg e "$1" --arg t "${2:-}" --arg c "${3:-}" '{hook_event_name:$e,tool_name:$t,tool_input:{command:$c}}' | DEV_ROLE="${ROLE-chat}" dev-queue chat-hook; }
+out="$(hook SessionStart)"; has "session start: the role" "You are the CHAT" "$out"; has "session start: the tasks" "Open tasks:" "$out"
+is "short" 1 "$([ "${#out}" -lt 4000 ] && echo 1)"
+is "other sessions: silent" "" "$(ROLE='' hook SessionStart)$(ROLE='' hook PreToolUse Edit)"
+has "refused: Edit" deny "$(hook PreToolUse Edit)"
+for c in "git commit -m x" "cd fw && git -C a switch b" "mcu flash" "land verify"; do has "refused: $c" deny "$(hook PreToolUse Bash "$c")"; done
+for c in "git show origin/main:a" "git log --oneline" "dev-queue add - <<< 'git commit'" "git fetch"; do is "allowed: $c" "" "$(hook PreToolUse Bash "$c")"; done
+
 is "queue is invisible to git" "" "$(cd "$T/ws" && git init -q . && git status --porcelain -- .claude-notes)"
 
 [ "$fails" = 0 ] && echo "dev-queue: all passed" || { echo "dev-queue: $fails failed" >&2; exit 1; }

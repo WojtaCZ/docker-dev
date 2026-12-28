@@ -24,6 +24,10 @@ out="$(cd "$T/repo" && "$NOTES" resume)"
 has "replays progress" "next: Y" "$out"
 has "lists subagent notes" "explore-1.md" "$out"
 
+check "the chat gets no notes" "" "$(cd "$T/repo" && DEV_ROLE=chat "$NOTES" resume)"
+out="$(cd "$T/repo" && DEV_NOTES_FILE="$T/task.md" "$NOTES" resume)"
+has "a queued task has its own file" "$T/task.md" "$out"; check "and not the other notes" 0 "$(grep -c 'next: Y' <<< "$out")"
+
 seq 1 500 > "$T/repo/.claude-notes/progress.md"
 out="$(cd "$T/repo" && "$NOTES" resume)"
 has "tail kept" "500" "$out"; has "head dropped" "no" "$(grep -qx 1 <<< "$out" && echo yes || echo no)"
