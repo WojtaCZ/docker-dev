@@ -89,13 +89,16 @@ settle() { # after a task: put the repos back on the branch they were on. 1 = a 
     done < <(changed "$1")
     return "$rc"
 }
+pushed() { # is commit $2 of repo $1 on origin? (a branch that lives only here is lost with the disk)
+    [ -n "$(git -C "$1" branch -r --contains "$2" --list 'origin/*' 2>/dev/null)" ] && echo pushed || echo "NOT PUSHED"
+}
 judge() { # the session says DONE: is it?
     local sha branch r base note="" bad=""
     while IFS=$'\t' read -r sha branch _ r; do
         base="$(base_of "$r")"
         if [ -n "$(dirty "$r")" ]; then bad+="uncommitted changes in $r; "
         elif ! git -C "$r" remote get-url origin >/dev/null 2>&1; then note+="${r#"$ROOT"/}: on branch $branch, not landed (repo has no remote); "
-        elif [ ! -f "$r/.land.json" ]; then note+="${r#"$ROOT"/}: on branch $branch, not landed (repo has no .land.json); "
+        elif [ ! -f "$r/.land.json" ]; then note+="${r#"$ROOT"/}: on branch $branch, $(pushed "$r" "$sha"), not landed (repo has no .land.json); "
         elif [ "$sha" = "$(git -C "$r" rev-parse -q --verify "origin/$base")" ]; then note+="${r#"$ROOT"/}: landed ${sha:0:10}; "
         else bad+="${r#"$ROOT"/}: ${sha:0:10} on $branch is not on origin/$base; "; fi
     done < <(changed "$1")

@@ -51,7 +51,9 @@ dev-queue add two >/dev/null; go "( $(work fw t2); $LAND ); $(work web t2); echo
 is "half landed: failed" failed "$(st 002)"; has "says which" "web:" "$(note 002)"; is "repo back on main" main "$(git -C "$T/ws/web" branch --show-current)"
 dev-queue add three >/dev/null; go "echo 'TASK: DONE'"; is "nothing changed: failed" failed "$(st 003)"
 dev-queue add four >/dev/null; go "$(work plain t4); echo 'TASK: DONE'"
-is "repo not opted in: done on a branch" 'done' "$(st 004)"; has "and says so" "not landed" "$(note 004)"
+is "repo not opted in: done on a branch" 'done' "$(st 004)"; has "and says so" "not landed" "$(note 004)"; has "a branch only on this disk is named" "NOT PUSHED" "$(note 004)"
+git -C "$T/ws/plain" switch -q main; dev-queue add pushed >/dev/null; go "$(work plain t4b); git push -qu origin t4b; echo 'TASK: DONE'"
+is "pushed branch: done" 'done' "$(st 005)"; has "and says pushed" "on branch t4b, pushed, not landed" "$(note 005)"; rm -rf "$T/ws/.claude-notes/queue/005"
 
 echo "== blocked and answered =="
 dev-queue add five >/dev/null; dev-queue add six >/dev/null
