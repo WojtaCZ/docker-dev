@@ -5,6 +5,7 @@
 #                                "<name>\t<pct used>\t<reset text>" per limit (or the raw screen)
 #   claude-usage pace [--fresh]  pace report for the 5h window (+ weekly) from a cached
 #                                probe (<= CLAUDE_USAGE_TTL s old, default 300) or a new one
+#   claude-usage bar             "5h 12% | week 34%" for a status bar, from the cache
 #   claude-usage ack             user said "keep going": no hard stop for this 5h window
 #   claude-usage hook            Claude Code hook (SessionStart / PostToolUse), JSON on stdin
 #
@@ -19,6 +20,34 @@ TIMEOUT=30
 mkdir -p "$STATE" 2>/dev/null
 
 die() { echo "claude-usage: $*" >&2; exit 1; }
+
+# ----------------------------------------------------------------------------- parse
+# /usage screen on stdin -> "<name>\t<pct used>\t<reset text>" per limit.
+# A limit is any line with "<N>% used|left"; its name is the text before it on that line
+# or the nearest preceding text line; its reset is the next "Resets ..." line. The bars are
+# drawn with characters that change between versions, so only text with letters is a name.
+parse() {
+    awk '
+        function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); gsub(/[ \t]+/, " ", s); return s }
+        function flush() { if (have) printf "%s\t%s\t%s\n", name, pct, reset; have = 0; reset = "" }
+        {
+            line = trim($0); if (line == "") next
+            if (match(line, /[0-9]+(\.[0-9]+)?% *(used|left)/)) {
+                flush()
+                m = substr(line, RSTART, RLENGTH); p = m; sub(/%.*/, "", p)
+                pct = (m ~ /left/) ? 100 - p : p + 0
+                pre = substr(line, 1, RSTART - 1)
+                rest = trim(substr(line, RSTART + RLENGTH))
+                sub(/^[^A-Za-z]+/, "", pre); sub(/[^A-Za-z0-9)]+$/, "", pre)
+                name = (pre ~ /[A-Za-z]/ ? pre : last)
+                if (match(rest, /Resets?:? */)) reset = trim(substr(rest, RSTART + RLENGTH))
+                have = 1; next
+            }
+            if (have && reset == "" && match(line, /^Resets?:? */)) { reset = trim(substr(line, RLENGTH + 1)); next }
+            if (line ~ /[A-Za-z]/) last = line
+        }
+        END { flush() }'
+}
 
 # ----------------------------------------------------------------------------- probe
 probe() {
@@ -78,29 +107,7 @@ probe() {
 
     if [ "$raw" = 1 ]; then printf '%s\n' "$cur"; return 0; fi
 
-    # A limit is any line with "<N>% used|left"; its name is the text before it on that
-    # line or the nearest preceding text line; its reset is the next "Resets ..." line.
-    local result
-    result="$(printf '%s\n' "$cur" \
-        | sed -E 's/(█|▉|▊|▋|▌|▍|▎|▏|▐|░|▒|▓|▀|▄|■|━|─|│|╭|╮|╰|╯)+/ /g' \
-        | awk '
-        function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); gsub(/[ \t]+/, " ", s); return s }
-        function flush() { if (have) printf "%s\t%s\t%s\n", name, pct, reset; have = 0; reset = "" }
-        {
-            line = trim($0); if (line == "") next
-            if (match(line, /[0-9]+(\.[0-9]+)?% *(used|left)/)) {
-                flush()
-                m = substr(line, RSTART, RLENGTH); p = m; sub(/%.*/, "", p)
-                pct = (m ~ /left/) ? 100 - p : p + 0
-                pre = trim(substr(line, 1, RSTART - 1)); name = (pre != "" ? pre : last)
-                rest = trim(substr(line, RSTART + RLENGTH))
-                if (match(rest, /Resets?:? */)) reset = trim(substr(rest, RSTART + RLENGTH))
-                have = 1; next
-            }
-            if (have && reset == "" && match(line, /^Resets?:? */)) { reset = trim(substr(line, RLENGTH + 1)); next }
-            last = line
-        }
-        END { flush() }')"
+    local result; result="$(printf '%s\n' "$cur" | parse)"
     [ -n "$result" ] || { dump_screen; die "no limits found in claude output"; }
     printf '%s\n' "$result" > "$STATE/last.tsv.tmp" && mv "$STATE/last.tsv.tmp" "$STATE/last.tsv"
     printf '%s\n' "$result"
@@ -186,7 +193,7 @@ if s:
             out.append(f"at this rate the limit is hit in {(100-pct)/rate/60:.0f} min")
         # dev-queue sessions wait for the reset by themselves, so a projection is no reason
         # to stop; the last 10 % stay for the user.
-        if os.environ.get("DEV_QUEUE"): verdict = "CRITICAL" if pct >= 90 else "FAST" if projected > 100 else "OK"
+        if os.environ.get("DEV_QUEUE") or os.environ.get("DEV_ROLE") == "chat": verdict = "CRITICAL" if pct >= 90 else "FAST" if projected > 100 else "OK"
         elif pct >= 100: verdict = "CRITICAL"
         elif projected >= 115 or (pct >= 90 and remaining > 1800): verdict = "FAST" if ack else "CRITICAL"
         elif projected > 100: verdict = "FAST"
@@ -217,6 +224,19 @@ pace() {
         probe >/dev/null || [ -s "$STATE/last.tsv" ] || exit 1
     fi
     pace_report
+}
+
+# One short line for a status bar. Never probes itself: tmux calls this every few seconds.
+bar() {
+    local try="$STATE/bar-try" age; age="$(cache_age)"
+    if [ "$age" -gt "$TTL" ] && [ -z "$(find "$try" -newermt "-$TTL seconds" 2>/dev/null)" ]; then
+        touch "$try"; refresh_bg
+    fi
+    awk -F'\t' -v age="$age" '
+        tolower($1) ~ /session|5.?h/ && s == "" { s = int($2 + 0.5) "%" }
+        tolower($1) ~ /week/ && (w == "" || (tolower($1) ~ /all/ && !all)) { w = int($2 + 0.5) "%"; all = (tolower($1) ~ /all/) }
+        END { printf "5h %s | week %s%s\n", (s == "" ? "?" : s), (w == "" ? "?" : w), (s w != "" && age > 1800 ? " (" int(age / 60) " min old)" : "") }' \
+        "$([ -s "$STATE/last.tsv" ] && echo "$STATE/last.tsv" || echo /dev/null)"
 }
 
 ack() {
@@ -357,8 +377,10 @@ for v in (d.get("hook_event_name"), d.get("transcript_path"), d.get("session_id"
 case "${1:-pace}" in
     probe) shift; probe "$@" ;;
     pace)  shift; pace "$@" ;;
+    parse) parse ;;
+    bar)   bar ;;
     ack)   ack ;;
     hook)  hook ;;
-    -h|--help|help) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//' ;;
-    *) die "unknown command '$1' (probe|pace|ack|hook)" ;;
+    -h|--help|help) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//' ;;
+    *) die "unknown command '$1' (probe|pace|bar|ack|hook)" ;;
 esac
