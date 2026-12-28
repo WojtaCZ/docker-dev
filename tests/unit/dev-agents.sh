@@ -28,16 +28,18 @@ echo "mine" > "$LAND_STATE/live/my proj.log"; echo "other" > "$LAND_STATE/live/t
 out="$(agent-feed checks "$T/my proj" --once)"; has "own repo's checks" mine "$out"; is "not another repo's" 0 "$(grep -c other <<< "$out")"
 out="$(agent-feed checks "$T" --once)"; has "a parent folder shows its repos" other "$out"; is "but no foreign repo" 0 "$(grep -c alien <<< "$out")"
 
-export DEV_AGENTS_DETACHED=1 DEV_AGENTS_CMD="echo writer-here"
+export DEV_AGENTS_DETACHED=1 DEV_AGENTS_CMD='echo chat-here $DEV_ROLE' DEV_AGENTS_WORKER='echo worker-here role=$DEV_ROLE queue=$DEV_QUEUE root=$DEV_QUEUE_ROOT' DEV_QUEUE=1
 dev-agents "$T/my proj/sub"; sleep 2
-is "three panes" 3 "$(tmux list-panes -t agents | wc -l)"
-is "panes are labelled" "WRITER CHECKER CHECKS" "$(tmux list-panes -t agents -F '#{@role}' | sed 's/[: ].*//' | paste -sd' ')"
+is "four panes" 4 "$(tmux list-panes -t agents | wc -l)"
+is "panes are labelled" "CHAT WORKER CHECKER CHECKS" "$(tmux list-panes -t agents -F '#{@role}' | sed 's/[: ].*//' | paste -sd' ')"
 is "opens at the repo root" "$T/my proj" "$(tmux display -p -t agents '#{@dir}')"
-has "writer pane runs the command" writer-here "$(tmux capture-pane -p -t agents.0)"
-has "agent pane is live" "checker abcdef12" "$(tmux capture-pane -p -t agents.1)"
-has "checks pane is live" "Checks" "$(tmux capture-pane -p -t agents.2)"
+has "chat pane knows its role" "chat-here chat" "$(tmux capture-pane -p -t agents.0)"
+has "worker pane does not have it" "worker-here role= queue= root=$T/my" "$(tmux capture-pane -p -J -t agents.1)"
+has "the bar shows tasks and usage" "claude-usage bar" "$(tmux show-options -v -t agents status-right)"
+has "agent pane is live" "checker abcdef12" "$(tmux capture-pane -p -t agents.2)"
+has "checks pane is live" "Checks" "$(tmux capture-pane -p -t agents.3)"
 echo "new output" >> "$LAND_STATE/live/my proj.log"; sleep 2
-has "checks pane follows" "new output" "$(tmux capture-pane -p -t agents.2)"
+has "checks pane follows" "new output" "$(tmux capture-pane -p -t agents.3)"
 dev-agents "$T/two" "$T/my proj"
 is "a second project adds a window, a repeated one does not" 2 "$(tmux list-windows -t agents | wc -l)"
 

@@ -63,7 +63,7 @@ project so the next session continues instead of rediscovering: `<project>/.clau
 
 - **Main session**: `.claude-notes/progress.md`, kept current, not just at the end:
   goal, done, in progress (the exact step, files, commands), next, decisions and why,
-  open problems. Update it after each meaningful step and before anything long-running
+  open problems. A queued task has its own file (the hook names it). Update it after each meaningful step and before anything long-running
   (builds, flashing, installs). Rewrite stale parts; keep it short, no secrets.
 - **Subagents**: each keeps `.claude-notes/agents/<name>.md` (a SubagentStart hook gives
   the name); the main session owns progress.md. When you spawn one, say what to note.
@@ -72,6 +72,7 @@ project so the next session continues instead of rediscovering: `<project>/.clau
 
 ## Before starting
 
+In the chat of a `dev-agents` window (the session start says so) you only queue tasks: skill `intake`, "In the chat". Otherwise:
 Small clear change that you can finish alone, to the merge: just do it. Any other task, also a small one
 where a push to main deploys: skill `intake`. Ask everything at once, before you start. You choose approach, tests and pass/fail checks yourself.
 It replaces superpowers' brainstorming and writing-plans unless the user names those.
@@ -101,8 +102,7 @@ and existing branch names win over these defaults.
 - Vendor tooling is a read-only host mount: Telink SDK `/opt/telink/sdk`, STM32CubeCLT
   `/opt/st/clt`, STM32CubeWBA `/opt/st/cubewba`. Absent mounts are normal, not a fault.
 - **Ports reachable from the host browser: `$DEV_PORT_RANGE`** (e.g. `20140-20159`)
-  plus any in `$DEV_PORTS`, published 1:1 on the host's `127.0.0.1`. Run dev servers,
-  previews and debug UIs on a port from that range, bound to `0.0.0.0` (a server on
+  plus any in `$DEV_PORTS`, published 1:1 on the host's `127.0.0.1`. Run dev servers on a port from that range, bound to `0.0.0.0` (a server on
   `127.0.0.1` inside is unreachable), and give the user `http://localhost:<port>`.
 - Devices attach while the container runs (`/dev/bus/usb`, input, ALSA live;
   `ttyACM`/`ttyUSB`/`hidraw` via `dev-attach`). udev rules are a HOST concern.

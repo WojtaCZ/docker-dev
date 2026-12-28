@@ -116,14 +116,25 @@ merged PRs through `gh`. None of it goes to Trail.
 
 ## Autonomous landing
 
-Tell Claude in the chat what you want (`dev-agents`, or plain `claude`, started in the workspace
-folder; name the repos in the chat); one task or
-several, in one repo or in several below the folder. It looks at the project, asks everything it
-needs **once, before it starts**, and then works alone until the result is checked and pushed. Design: `docs/superpowers/plans/2026-12-27-land-gate.md`.
+Run `dev-agents` in the workspace folder and give tasks in the **chat** on the left, one after the
+other. For each it looks at the project, asks everything it needs **once**, queues the task and is
+ready for the next. The **worker** does the queued tasks one by one in the background, in the same folder,
+until each is checked and pushed. Designs: `docs/superpowers/specs/2026-12-28-chat-and-worker-design.md`,
+`docs/superpowers/plans/2026-12-27-land-gate.md`.
+
+- You can clear the chat after every message: the queue holds everything, and a new or cleared chat starts
+  with a short summary of it.
+- A task may need one that is not finished: the chat notices or you say so, and it waits for that one.
+- A task that gets stuck is set aside with its question, and the next one runs. The bar at the bottom shows
+  `NEED YOU`; answer in the chat.
+- Do not edit a repo by hand while a task runs in it. Uncommitted leftovers put the worker on hold until they are gone.
+- Plain `claude`, without `dev-agents`, does the task itself in that session.
+
+What happens to a task:
 
 1. For anything but a small change, the `intake` skill writes a request file: your words, your
    answers, its assumptions and the pass/fail checks it chose.
-2. The main session writes the change on a branch. It is the only agent that edits code.
+2. The worker starts a fresh session for the task, which writes the change on a branch. It is the only agent that edits code.
 3. `land verify` runs the repo's own checks and, if configured, flashes and tests the board.
 4. `land check` starts a fresh `checker` agent (Sonnet), which gets the request and the diff and tries to break it.
    A PASS counts only for the request it was given; a FAIL stays with its commit.
@@ -165,18 +176,18 @@ Run `dev-agents` in the container (`dev-up.sh` again from another terminal opens
 in it). It works in the current folder, also a flat workspace with many repos. The first time in a repo Claude asks
 whether you trust the folder.
 
-It opens a tmux window (`dev-agents repo1 repo2`: one each, for unrelated jobs side by side): Claude on the left, the checker at the
-top right (other subagents until it starts), build/test/flash output at the bottom right. The checker
-is a normal Claude session: scroll it, type into it, ask it about its verdict. The checks pane
-only reads files. Several projects can run at once, but they share the
-usage limit. Keep one window per repo.
+It opens a tmux window (`dev-agents repo1 repo2`: one each, for unrelated projects side by side): the chat on the
+left; on the right the worker, the checker (other subagents until it starts) and the build/test/flash output.
+Those three only show what happens. The bar at the bottom shows the tasks and how much of the 5-hour and weekly
+limits is used, at most a few minutes old. Several projects can run at once, but they share the
+usage limit. Keep one window per project.
 Ctrl-b n / p switches projects, Ctrl-b z zooms a pane, Ctrl-b d leaves the agents running.
 
 ### Without a chat (`dev-queue`)
 
-For scripts and scheduled jobs only; nobody can be asked there. `dev-queue add "<request>"`, then
+The chat uses `dev-queue` for you. For scripts and scheduled jobs, where nobody can be asked: `dev-queue add "<request>"`, then
 `dev-queue run --once` works the list off, one fresh session per request. A request that lacks
-something is set aside with its question (`dev-queue list`, `dev-queue answer <id> "<text>"`).
+something is set aside with its question (`dev-queue status`, `dev-queue answer <id> "<text>"`).
 `DEV_NOTIFY_URL` gets a short message when a task ends. Do not edit repos in that folder meanwhile.
 
 ## Work notes

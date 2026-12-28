@@ -119,6 +119,16 @@
                         "timeout": 15
                     }
                 ]
+            },
+            {
+                "matcher": "startup|resume|clear|compact",
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "dev-queue chat-hook",
+                        "timeout": 10
+                    }
+                ]
             }
         ],
         "SubagentStart": [
@@ -169,6 +179,16 @@
                     {
                         "type": "command",
                         "command": "land hook",
+                        "timeout": 10
+                    }
+                ]
+            },
+            {
+                "matcher": "Edit|Write|NotebookEdit|Bash",
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "dev-queue chat-hook",
                         "timeout": 10
                     }
                 ]

@@ -1,6 +1,6 @@
 ---
 name: intake
-description: "Take a task from the user in the chat: look at the project, ask everything that is missing at once and up front, then work alone until it is finished, tested and pushed. Use instead of brainstorming and writing-plans when the user gives, assigns or describes a feature, a change or several tasks, in one repo or in several that work together (firmware plus website or PC app); and for a queued task (dev-queue)."
+description: "Take a task from the user in the chat: look at the project, ask everything that is missing at once and up front, then work alone until it is finished, tested and pushed; or, in the chat of a dev-agents window, queue it for the background worker. Use instead of brainstorming and writing-plans when the user gives, assigns or describes a feature, a change or several tasks, in one repo or in several that work together (firmware plus website or PC app); and for a queued task (dev-queue)."
 ---
 
 # Intake
@@ -8,7 +8,9 @@ description: "Take a task from the user in the chat: look at the project, ask ev
 The user gives the task in the chat and may leave right after answering. So there is **one**
 moment for questions: before you start. After it you work alone to the end. A question that comes
 up halfway and could have been asked at the start is a failure of this step.
-**Skip this** for a small clear change whose check is obvious and that you can finish alone, to the
+**In the chat of a `dev-agents` window** (`DEV_ROLE=chat`; the session start says "You are the CHAT"):
+steps 1 and 2 as below, then section "In the chat" instead of steps 3 to 5, for small changes too.
+**Skip this** elsewhere for a small clear change whose check is obvious and that you can finish alone, to the
 merge: just do it. If the last step would be the user's (a push to main that deploys), ask first.
 
 1. **Look.** Read what decides the work: the code involved, its tests, `.land.json`, the
@@ -86,6 +88,51 @@ Keep it one task in one session: the interface is where a split goes wrong.
 
 Split into separate requests only when the parts are useful alone.
 
+## In the chat
+
+A background worker does the queued tasks one by one, in the same folder you look at. You look,
+ask and queue; you never do the work. The user may clear the conversation after each message.
+
+1. **Know what is ahead.** `dev-queue status`. Run `dev-queue show <id>` for the open tasks that touch the
+   same code or interface, and only those. What they will change is the state your task starts from.
+2. **Look at the right code.** Worker idle: the files. Task running: its half-done work is on disk, so
+   read `git show origin/<base>:<path>` and `git grep <text> origin/<base>` (no remote: the local base
+   branch), and do not run builds or tests. Do not ask about uncommitted files the worker made; status names
+   the repos that had the user's own before. Those stop a task: ask whether the worker may commit
+   them first, as a commit of their own; if not, the user has to move them away.
+3. **Does it need an open task's work?** It does when it uses, changes or tests something that task
+   adds or changes, or the user says "then", "also there", "the new ...". Queue it with `--after <id>`. Not sure: also
+   `--after`, waiting costs little. Merely in the same repo: no. If that task is blocked on a question, ask it now too.
+   Something that changes the task that is running is a new task `--after` it; a waiting one: cancel it and queue it anew.
+4. **Ask, once** (step 2 above), never what an open task's request already answers.
+5. **Queue it.** The request must make sense without this conversation, under 60 lines:
+
+   ```bash
+   dev-queue add --after 003 - <<'REQUEST'
+   ## Request (the user's exact words)
+
+   <their words; if they say "it" or "the second one", add in brackets what that is>
+
+   ## Answers
+   ## Builds on        (only with --after) what this expects from task 003: names, messages, files, behaviour
+   ## Where to look    files and facts you found, so the worker does not search again
+   ## Assumptions
+   ## Repos / ## Interface   (several repos only, as in step 3 above)
+   ## Acceptance checks
+   - [repo] `command` -> expected result
+   REQUEST
+   ```
+
+   Several unrelated tasks: one `add` each. Parts that are only useful together: one task.
+6. Answer in two or three lines: the id, what it waits for, what you assumed. Ready for the next.
+
+## Builds on another task
+
+Your prompt names finished tasks this one needs. Read their request files. If a repo's work is
+"NOT on the base branch", branch from that branch there, else from `origin/<base>`. Then compare what was
+really built with `## Builds on`: a different name or file is yours to adapt to; if something the
+task needs is missing or works differently in a way the user would care about, `TASK: BLOCKED`.
+
 ## Queued tasks
 
 Only when the prompt says "Queued task". Nobody answers. The last line of your final message must be one of these:
@@ -94,7 +141,9 @@ Only when the prompt says "Queued task". Nobody answers. The last line of your f
 - `TASK: BLOCKED <the question, with your proposed answer>`: step 2 has a question, `land` says only the
   user can go on, a probe is missing, or a repo has uncommitted changes that are not yours.
   Commit your work on its branch and push it first.
+  A request from the chat already has the answers and checks: do not repeat steps 1 and 2, look only at what
+  the work needs. The code may have moved on since it was written; the current code wins.
 - `TASK: PAUSED`: the usage pace is CRITICAL. The queue continues this session later.
 
-Before it: what changed, how it was tested, assumptions, what is not verified. Start each repo
-from an up-to-date base branch.
+Before it, briefly: what changed, how it was tested, assumptions, what is not verified. Start each repo
+from an up-to-date base branch, or from the branch it builds on.

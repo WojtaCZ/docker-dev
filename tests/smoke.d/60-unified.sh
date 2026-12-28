@@ -64,6 +64,7 @@ grep -q '^name: checker$' "$HOME/.claude/agents/checker.md" || fail "checker age
 [ -f "$HOME/.claude/skills/intake/SKILL.md" ] || fail "intake skill missing"
 jq -e '[.hooks.PreToolUse[], .hooks.SubagentStop[], .hooks.Stop[]] | map(.hooks[].command) | map(select(. == "land hook")) | length == 3' \
     "$HOME/.claude/settings.json" >/dev/null || fail "land hooks not in settings.json"
+[ "$(jq '[.. | .command? // empty | select(. == "dev-queue chat-hook")] | length' "$HOME/.claude/settings.json")" = 2 ] || fail "chat hooks missing"
 pass "land, checker, dev-agents and hooks present"
 
 echo "== short baseline memory =="
