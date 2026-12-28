@@ -42,6 +42,7 @@ Take the cheapest that can prove the behaviour; add the next only for what is le
 
 - Setting up is your job, never the user's homework. No tests yet: add the smallest suite that
   fits. No `.land.json`, or it does not run your suite: skill `land`, "Setting a repo up".
+- Not a git repo, or no remote: do not ask, that is setup too. Same section.
 - Board self-test: the firmware runs its cases and, only when all pass, repeats a line such as
   `SELFTEST PASS`. Put that text in the profile as `testPass` if it is missing (`mcu test`
   refuses without it). Changing how the board is flashed still needs the user.

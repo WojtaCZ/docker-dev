@@ -47,6 +47,14 @@ the feature. **Not** when the repo is not the user's own (upstream, fork, someon
 project), or when a push to its base branch deploys, releases or publishes something (look in
 the CI files): then stop at the branch, say why, and give the `.land.json` you would add.
 
+**Not a git repo:** before you change a file, `git init -b main` in the project's own folder
+(never in a folder of projects), write a `.gitignore` for build output and secrets, commit what
+is there as "Initial import", then branch. **No remote:** add the tests and commit on the branch,
+but no `.land.json`: `land` needs `origin`. Never create a remote yourself, that publishes the
+code. Report the branch and that the checker did not run. Both count as `TASK: DONE`.
+**No git identity:** `git var GIT_AUTHOR_IDENT` shows it (it comes from the environment, so `git
+config` does not). Only if that fails, use the one in the repo's log; never the account's email.
+
 `land init` installs the pre-push hook and lists connected probes. Then write `.land.json`:
 
 ```json
