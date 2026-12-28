@@ -128,6 +128,9 @@ pushes it without asking. Design: `docs/superpowers/plans/2026-12-27-land-gate.m
 5. `land` pushes exactly that commit to the base branch, never forced, and prints the undo
    command. Three failed checks on a branch stop the work until you type `! land reset`.
 
+Everywhere else agents work on a branch from the current `origin/<base>`, commit one change at a
+time in the repo's own style, and push the branch; they leave your uncommitted files alone.
+
 Agents set a repo up themselves the first time a feature or queued task needs it: test suite,
 `testPass`, `.land.json`. They stop at a branch in repos that are not yours, or where a push to
 the base branch deploys or publishes. They may add checks later, never remove one. By hand:

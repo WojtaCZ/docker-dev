@@ -7,7 +7,7 @@ description: "How a finished change gets merged and pushed without the user, in 
 
 In a repo with `.land.json`, the user's request already authorises merging and pushing the
 result. Do not ask, and do not show the merge/PR menu. You write; a separate checker judges;
-`land` pushes. Repos without `.land.json`: finish on a branch and report, as usual.
+`land` pushes. Repos without `.land.json`: push the branch and report.
 
 1. Work on a feature branch in the normal checkout. Write code and tests yourself, and
    execute plans inline: no implementer or reviewer subagents. Commit.
@@ -30,7 +30,7 @@ request file gives, so a late FAIL does not leave half a feature on main.
 The verdict belongs to one commit, so commit everything before step 3. If the checker ends
 without a verdict, run step 3 once more, then stop.
 
-## Stop and report, leaving the branch as it is
+## Stop and report, with the branch pushed but not merged
 
 - three FAILs on the branch, or `land` says only the user can go on (`! land reset`,
   `! land allow-bench`): never look for another way around it
@@ -44,8 +44,8 @@ If `origin/<base>` moved: merge it into the branch, then verify and check again.
 Yours to do, not the user's: when `intake` or a queued task works in a repo without
 `.land.json`, or the user asks. Do it as the first commit on the feature branch; it lands with
 the feature. **Not** when the repo is not the user's own (upstream, fork, someone else's
-project), or when a push to its base branch deploys, releases or publishes something (look in
-the CI files): then stop at the branch, say why, and give the `.land.json` you would add.
+project), when its contribution rules want pull or merge requests, or when a push to its base branch deploys, releases or publishes something (look in
+the CI files): then stop at the branch (pushed, if the repo is the user's), say why, and give the `.land.json` you would add.
 
 **Not a git repo:** before you change a file, `git init -b main` in the project's own folder
 (never in a folder of projects), write a `.gitignore` for build output and secrets, commit what

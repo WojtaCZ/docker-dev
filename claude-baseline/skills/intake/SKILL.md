@@ -70,7 +70,7 @@ Nobody answers. The last line of your final message must be one of these:
 - `TASK: DONE`: every repo landed, or is on its branch where setup says not to land. The queue checks.
 - `TASK: BLOCKED <the question, with your proposed answer>`: step 2 says ask, `land` says only the
   user can go on, a probe is missing, or a repo has uncommitted changes that are not yours.
-  Commit your work on its branch first.
+  Commit your work on its branch and push it first.
 - `TASK: PAUSED`: the usage pace is CRITICAL. The queue continues this session later.
 
 Before it: what changed, how it was tested, assumptions, what is not verified. Start each repo
