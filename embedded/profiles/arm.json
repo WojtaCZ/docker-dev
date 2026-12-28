@@ -62,7 +62,7 @@
     "reset":      "openocd -f ${OPENOCD_INTERFACE:-interface/stlink.cfg} -f ${OPENOCD_TARGET:?set OPENOCD_TARGET in .mcu-profile.json} -c 'init; reset run; exit'",
     "debugServer":"openocd -f ${OPENOCD_INTERFACE:-interface/stlink.cfg} -f ${OPENOCD_TARGET:?set OPENOCD_TARGET in .mcu-profile.json}",
     "rtt":        "probe-rs attach --chip ${chip:?set chip in .mcu-profile.json} ${ELF:-build/firmware.elf}",
-    "serial":     "picocom -b ${BAUD:-115200} ${PORT:-/dev/ttyACM0}",
+    "serial":     "picocom -q -b ${BAUD:-115200} ${PORT:-/dev/ttyACM0}",
 
     "postBuild":  ["size"],
 

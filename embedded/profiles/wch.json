@@ -39,7 +39,7 @@
     "erase":      "wlink erase chip",
     "reset":      "wlink reset",
     "debugServer":"wlink gdbserver --port 3333",
-    "serial":     "picocom -b ${BAUD:-115200} ${PORT:-/dev/ttyACM0}",
+    "serial":     "picocom -q -b ${BAUD:-115200} ${PORT:-/dev/ttyACM0}",
 
     "postBuild":  ["size"],
 

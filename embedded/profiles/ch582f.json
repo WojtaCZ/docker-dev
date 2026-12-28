@@ -26,7 +26,7 @@
     "reset":      "wchisp reset",
     "info":       "wchisp info",
     "debugServer":"echo 'USB ISP has no debug server. Use a WCH-Link on SWD (enable it first: wchisp config enable-debug) or printf over USB (FUNCONF_USE_USBPRINTF).' && exit 1",
-    "serial":     "picocom -b ${BAUD:-115200} ${PORT:-/dev/ttyACM0}",
+    "serial":     "picocom -q -b ${BAUD:-115200} ${PORT:-/dev/ttyACM0}",
 
     "postBuild":  ["size"]
 }

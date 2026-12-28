@@ -23,7 +23,7 @@ there is no `gdb-multiarch`), `cmake`, `ninja`, `make`, `meson`, `ccache`, `clan
   - `mcu --print <key>` shows a command without running it
   - `mcu --export` writes scalar keys to `.vscode/.profile.env` for `launch.json`
   - `size` and `test` are built in: `size` enforces `.sizeBudget`; `test`
-    flashes, captures target output and asserts on `.testPass`/`.testFail`
+    flashes, captures target output and asserts on `.testPass` (required) and `.testFail`
   - Caveat: profile command strings run through `bash -c`, i.e. arbitrary code
     execution from workspace content. Deliberate. Do not point it at an
     untrusted repo.

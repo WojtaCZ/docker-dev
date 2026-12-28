@@ -197,13 +197,14 @@ builtin_size() {
 # so an agent can iterate against real silicon without a human watching.
 # --------------------------------------------------------------------------
 builtin_test() {
-    local timeout pass fail capture stream_cmd rc=0
+    local timeout pass fail capture stream_cmd hold rc=0
 
     timeout="$(jq -r '.testTimeout // 30' "$PROFILE_FILE")"
     pass="$(get testPass)"
     fail="$(get testFail)"
 
-    [ -n "$pass$fail" ] || die "profile defines neither testPass nor testFail — nothing to assert."
+    # testFail alone would pass a board that prints nothing, so refuse before flashing.
+    [ -n "$pass" ] || die "profile has no testPass, so a silent board would pass. Set it to a regex that only healthy firmware prints, repeatedly (capture starts after the reset)."
 
     stream_cmd="$(get rtt)"
     [ -n "$stream_cmd" ] || stream_cmd="$(get serial)"
@@ -215,7 +216,14 @@ builtin_test() {
     capture="$(mktemp)"
 
     echo "== capturing target output for ${timeout}s =="
-    timeout --foreground "$timeout" bash -c "$stream_cmd" 2>&1 | tee "$capture" || true
+    # picocom quits when stdin ends, and an agent or `land` runs this with stdin from
+    # /dev/null. A FIFO held open here never ends, and leaves no process behind.
+    # No --foreground: picocom answers SIGTERM with kill(0), which must not reach us.
+    hold="$(mktemp -u)"
+    mkfifo "$hold" && exec 9<> "$hold" || die "cannot create a FIFO in ${TMPDIR:-/tmp}"
+    rm -f "$hold"
+    timeout -k 5 "$timeout" bash -c "$stream_cmd" 2>&1 <&9 9>&- | tee "$capture" 9>&- || true
+    exec 9>&-
 
     echo
     echo "== asserting =="
@@ -223,13 +231,11 @@ builtin_test() {
         echo "FAIL: output matched testFail /$fail/" >&2
         rc=1
     fi
-    if [ -n "$pass" ]; then
-        if grep -Eq -- "$pass" "$capture"; then
-            echo "PASS: output matched testPass /$pass/"
-        else
-            echo "FAIL: output never matched testPass /$pass/" >&2
-            rc=1
-        fi
+    if grep -Eq -- "$pass" "$capture"; then
+        echo "PASS: output matched testPass /$pass/"
+    else
+        echo "FAIL: output never matched testPass /$pass/" >&2
+        rc=1
     fi
 
     rm -f "$capture"

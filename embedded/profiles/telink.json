@@ -30,7 +30,7 @@
     "flash": "test -f ${TLSR_TOOLS}/TlsrPgm.py || { echo \"ERROR: TlsrPgm.py not found under ${TLSR_TOOLS}. In-container flashing needs pvvx/TLSRPGM plus SWire programmer hardware; otherwise flash from the host with Telink BDT.\" >&2; exit 1; }; python3 ${TLSR_TOOLS}/TlsrPgm.py -p${PORT:-/dev/ttyUSB0} -b${PGM_BAUD:-230400} -s -m we ${FLASH_ADDR:-0} ${BIN:-build/firmware.bin}",
     "erase": "test -f ${TLSR_TOOLS}/TlsrPgm.py || { echo \"ERROR: TlsrPgm.py not found under ${TLSR_TOOLS}. In-container flashing needs pvvx/TLSRPGM plus SWire programmer hardware; otherwise flash from the host with Telink BDT.\" >&2; exit 1; }; python3 ${TLSR_TOOLS}/TlsrPgm.py -p${PORT:-/dev/ttyUSB0} -b${PGM_BAUD:-230400} -s es 0 0x80000",
     "reset": "test -f ${TLSR_TOOLS}/TlsrPgm.py || { echo \"ERROR: TlsrPgm.py not found under ${TLSR_TOOLS}. In-container flashing needs pvvx/TLSRPGM plus SWire programmer hardware; otherwise flash from the host with Telink BDT.\" >&2; exit 1; }; python3 ${TLSR_TOOLS}/TlsrPgm.py -p${PORT:-/dev/ttyUSB0} -b${PGM_BAUD:-230400} -m i",
-    "serial": "picocom -b ${BAUD:-115200} ${PORT:-/dev/ttyUSB0}",
+    "serial": "picocom -q -b ${BAUD:-115200} ${PORT:-/dev/ttyUSB0}",
     "debugServer": "echo 'TC32 has no supported in-container GDB server. Telink debugging goes through BDT on Windows, or printf/UART tracing.' >&2; exit 1",
     "postBuild": [
         "size"

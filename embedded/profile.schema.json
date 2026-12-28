@@ -89,7 +89,7 @@
         },
         "testPass": {
             "type": "string",
-            "description": "Regex that must appear in captured target output for the `test` task to pass."
+            "description": "Regex that must appear in captured target output for the `test` task to pass. Required by `test`. Use text only healthy firmware prints, and print it repeatedly: capture starts after the reset."
         },
         "testFail": {
             "type": "string",
