@@ -85,6 +85,21 @@ fresh "$CFG"; land verify >/dev/null 2>&1; handback FAIL "$(sha)"; expect "hande
 fresh "$CFG"; land verify >/dev/null 2>&1; handback PASS "$(sha)"; expect "handed-back PASS lands" 0 "git revert" land
 fresh "$CFG"; git switch -q main; expect "on the base branch" 1 "branch" land verify
 
+echo "== the verdict answers one request =="
+fresh "$CFG"; land verify >/dev/null 2>&1; land check "add x" >/dev/null 2>&1; verdict PASS "$(sha)"
+expect "same request: PASS stands" 0 "checker: PASS" land check "add x"
+expect "changed request: checked again" 0 "Request: add y" land check "add y"
+expect "and the old PASS is gone" 1 "checker has not passed" land
+verdict FAIL "$(sha)"; expect "rewording does not lift a FAIL" 1 "already failed" land check "add z"
+expect "and it cannot land" 1 "FAIL" land
+fresh "$CFG"; land verify >/dev/null 2>&1; mkdir -p .claude-notes sub; printf 'the words\n- `x` -> 1\n' > .claude-notes/request.md
+expect "a request file is sent as text" 0 'Request: the words' land check .claude-notes/request.md
+verdict PASS "$(sha)"; cd sub || exit 1
+expect "relative to the caller's directory" 0 "checker: PASS" land check ../.claude-notes/request.md
+echo more >> ../.claude-notes/request.md; expect "edited file: checked again" 0 "- \`x\` -> 1" land check ../.claude-notes/request.md
+expect "missing request file" 1 "no such request file" land check nope.md; cd ..
+: > .claude-notes/request.md; expect "empty request file" 1 "give the request" land check .claude-notes/request.md
+
 echo "== base moved =="
 fresh "$CFG"; land verify >/dev/null 2>&1; verdict PASS "$(sha)"
 git clone -q "$O" "$T/other$n"; (cd "$T/other$n" && echo z > z.txt && git add -A && git commit -qm other && env -u CLAUDECODE git push -q)
@@ -184,6 +199,9 @@ expect "FAIL is reported" 1 "VERDICT: FAIL" land check "make it so"
 is "the request reaches the checker" 1 "$(grep -c '^Request: make it so$' "$T/brief")"
 echo PASS > "$T/mode"; expect "same commit is not checked twice" 1 "FAIL" land check "make it so"
 is "one session so far" 1 "$(grep -c -- '^---$' "$T/brief")"
+echo e >> code.txt; git commit -qam e; land verify >/dev/null 2>&1
+expect "PASS for one request" 0 "VERDICT: PASS" land check "first"; expect "another request gets its own session" 0 "VERDICT: PASS" land check "second"
+is "the second request reached a checker" 1 "$(grep -c '^Request: second$' "$T/brief")"
 echo f >> code.txt; git commit -qam f; land verify >/dev/null 2>&1
 expect "the next commit passes" 0 "VERDICT: PASS" land check "it's \"quoted\" \$HOME \`x\`"
 is "quotes survive" 1 "$(grep -cF 'Request: it'"'"'s "quoted" $HOME `x`' "$T/brief")"

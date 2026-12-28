@@ -3,6 +3,7 @@
 #
 #   land verify       run the repo's own checks (and the board, if configured) on HEAD
 #   land check "<request>"  start the checker on HEAD in its dev-agents pane, wait, print its report
+#                     (<request>: the user's words, or a file whose text the checker gets)
 #   land              push HEAD to origin/<base>, if it was verified and the checker passed it
 #   land status       what this repo and commit still need
 #   land init         install the pre-push hook; print a .land.json to start from
@@ -98,6 +99,7 @@ hook() { # always exits 0
 
 # ------------------------------------------------------------------------- repo
 TOP="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo "land: not in a git repo" >&2; exit 3; }
+CALLER="$PWD"
 cd "$TOP" || exit 3
 REPO_NAME="$(basename "$TOP")"
 mkdir -p "$STATE/live" || exit 1
@@ -241,7 +243,7 @@ verify() {
     touch "$STATE/verified/$SHA"
     say "verified $SHA"
     if [ "$docs" = 1 ]; then echo "Documentation only: no checker needed. Run: land"; return; fi
-    echo "Next: land check \"<the user's request in their words, or the spec's path; do not explain your solution>\""
+    echo "Next: land check \"<the user's request in their words, or its request file; do not explain your solution>\""
 }
 brief() {
     printf 'Request: %s\nRepo: %s\nRange: %s..%s\nBuild and test log (passed): %s\n' \
@@ -254,24 +256,36 @@ checker_pane() { # the checker pane of the dev-agents window of this repo, or of
     done | sort -rn | awk 'NR == 1 { print $2 }'
 }
 check() {
-    local pane file end verdict="" none
-    [ -n "${1:-}" ] || refuse "give the request: land check \"<the user's words, or the spec's path>\""
+    local pane file end verdict="" none request="${1:-}" path key
+    path="$request"; case "$path" in /*) ;; *) path="$CALLER/$path" ;; esac
+    if [ -f "$path" ]; then request="$(cat "$path")"
+    elif [[ "$request" =~ ^[^[:space:]]+\.md$ ]]; then refuse "no such request file: $path"; fi
+    [ -n "${request//[[:space:]]/}" ] || refuse "give the request: land check \"<the user's words, or a request file>\""
     load; preconditions
     [ -e "$STATE/verified/$SHA" ] || refuse "$SHA has not passed 'land verify'"
     if docs_only; then echo "Documentation only: no checker needed. Run: land"; return; fi
     none="$STATE/report/$SHA.none"; file="$STATE/brief/$SHA"
+    # A PASS answers one request: another request needs a new check. A FAIL stays, or
+    # rewording the request would be a way around it.
+    key="$(sha1sum <<< "$request" | cut -c1-40)"; mkdir -p "$STATE/brief" "$STATE/report"
+    if [ -e "$file.request" ] && [ "$(cat "$file.request")" != "$key" ]; then
+        if [ "$(cat "$STATE/verdict/$SHA" 2>/dev/null)" = FAIL ]; then
+            say "the request changed, but this commit already failed; fix it in a new commit"
+        else rm -f "$STATE/verdict/$SHA"; fi
+    fi
+    echo "$key" > "$file.request"
     if [ ! -e "$STATE/verdict/$SHA" ]; then
         pane="$(checker_pane)"
         if [ -z "$pane" ]; then
             echo "No dev-agents checker pane here. Spawn the checker subagent, with model: sonnet given in the call, and this prompt:"
-            brief "$1"; echo "Then run: land"; return
+            brief "$request"; echo "Then run: land"; return
         fi
-        if [ "$(env -u TMUX tmux display -p -t "$pane" '#{@sha}')" != "$SHA" ] || [ -e "$none" ]; then
+        if [ "$(env -u TMUX tmux display -p -t "$pane" '#{@check}')" != "$SHA $key" ] || [ -e "$none" ]; then
             if command -v claude-usage >/dev/null && claude-usage pace 2>/dev/null | grep -q '^VERDICT=CRITICAL'; then
                 refuse "the usage pace is CRITICAL; report to the user"
             fi
-            mkdir -p "$STATE/brief" "$STATE/report"; rm -f "$none"; brief "$1" > "$file"
-            env -u TMUX tmux set-option -p -t "$pane" @sha "$SHA"
+            rm -f "$none"; brief "$request" > "$file"
+            env -u TMUX tmux set-option -p -t "$pane" @check "$SHA $key"
             # A session of its own, without the writer's work notes. In the window's folder, like the writer:
             # another folder would stop it at Claude's "Trust this folder?" question. The shell keeps the pane open afterwards.
             env -u TMUX tmux respawn-pane -k -t "$pane" -c "$(env -u TMUX tmux display -p -t "$pane" '#{@dir}')" -e LAND_CHECK_SHA="$SHA" -e DEV_NOTES=0 -e DEV_TRAIL=0 \
