@@ -52,7 +52,7 @@ for arg in "$@"; do
         tmux set-option -t "=$S:" mouse on
         tmux set-option -t "=$S:" status-right-length 120
         # shellcheck disable=SC2016
-        tmux set-option -t "=$S:" status-right '#(DEV_QUEUE_ROOT=#{q:@dir} dev-queue bar) | #(claude-usage bar) | "#{=21:pane_title}" %H:%M %d-%b-%y'
+        tmux set-option -t "=$S:" status-right '#(DEV_QUEUE_ROOT=#{q:@dir} dev-queue bar) | #(claude-usage bar) | %H:%M %d-%b-%y'
     fi
     tmux set-option -w -t "$left" @dir "$dir"
     worker="$(tmux split-window -d -h -l 45% -P -F '#{pane_id}' -t "$left" -c "$dir" "trap : INT; export DEV_QUEUE_ROOT=$q; $WORKER; exec ${SHELL:-bash}")"

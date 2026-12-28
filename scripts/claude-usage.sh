@@ -70,6 +70,7 @@ probe() {
         tmux kill-session -t "$SESSION" 2>/dev/null
     }
     trap quit EXIT
+    local cur=""
     dump_screen() { echo "claude-usage: last screen was:" >&2; screen | sed '/^[[:space:]]*$/d' | tail -n 20 >&2; }
     wait_for() {
         local i
@@ -88,17 +89,26 @@ probe() {
     local TRUST="Yes, I trust this folder" READY="shift\+tab to cycle|\? for shortcuts"
     wait_for "$TRUST|$READY" || { dump_screen; die "claude did not start within ${TIMEOUT}s"; }
     if screen | grep -q "$TRUST"; then
-        tmux send-keys -t "$SESSION" Down
-        wait_for "❯ $TRUST" || { dump_screen; die "could not select '$TRUST'"; }
-        tmux send-keys -t "$SESSION" Enter
-        wait_for "$READY" || { dump_screen; die "claude prompt did not appear after trusting"; }
+        # While Claude starts, the dialog is drawn again: keys get lost and the choice jumps
+        # back to "No, exit". So look before each key, and confirm only a choice that stays.
+        local i yes=0
+        for ((i = 0; i < TIMEOUT * 2; i++)); do
+            alive || die "probe session ended unexpectedly (claude exited)"
+            cur="$(screen)"
+            if grep -qE "$READY" <<< "$cur"; then break
+            elif grep -q "❯ $TRUST" <<< "$cur"; then
+                yes=$((yes + 1)); [ "$yes" -lt 3 ] || { tmux send-keys -t "$SESSION" Enter; yes=0; }
+            else yes=0; ! grep -q "$TRUST" <<< "$cur" || tmux send-keys -t "$SESSION" Down; fi
+            sleep 0.5
+        done
+        grep -qE "$READY" <<< "$cur" || { dump_screen; die "claude prompt did not appear after trusting"; }
     fi
     sleep 1
     tmux send-keys -t "$SESSION" '/usage'; sleep 1
     tmux send-keys -t "$SESSION" Enter
     wait_for "[0-9]+(\.[0-9]+)?% *(used|left)" || { dump_screen; die "usage info did not appear within ${TIMEOUT}s"; }
 
-    local prev="" cur="" i
+    local prev="" i; cur=""
     for ((i = 0; i < TIMEOUT * 2; i++)); do
         cur="$(screen)"; [ "$cur" = "$prev" ] && break
         prev="$cur"; sleep 0.5
@@ -229,7 +239,8 @@ pace() {
 # One short line for a status bar. Never probes itself: tmux calls this every few seconds.
 bar() {
     local try="$STATE/bar-try" age; age="$(cache_age)"
-    if [ "$age" -gt "$TTL" ] && [ -z "$(find "$try" -newermt "-$TTL seconds" 2>/dev/null)" ]; then
+    # After a failure try again in a minute, not only when the sample would be due again
+    if [ "$age" -gt "$TTL" ] && [ -z "$(find "$try" -newermt "-60 seconds" 2>/dev/null)" ]; then
         touch "$try"; refresh_bg
     fi
     awk -F'\t' -v age="$age" '
