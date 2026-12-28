@@ -222,6 +222,7 @@ udev|99-jlink.rules|
 udev|99-xds110.rules|
 bin|agent-feed|
 bin|dev-agents|
+bin|dev-queue|
 bin|land|
 doctor|50-land.sh|
 skill|land|

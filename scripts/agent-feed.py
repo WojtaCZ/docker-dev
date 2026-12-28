@@ -2,6 +2,7 @@
 """agent-feed: follow agents or checks live, for the side panes of `dev-agents`.
 
   agent-feed agents <dir>   what the subagents of Claude sessions started in <dir> do
+  agent-feed stream         `claude -p --output-format stream-json` on stdin, readable
   agent-feed checks <dir>   output of `land` for the repo <dir>, or for the repos inside it
 
 Only reads files Claude Code and `land` already write, so it costs no tokens.
@@ -55,6 +56,11 @@ def agent_name(path):
 def main():
     args = [a for a in sys.argv[1:] if a != "--once"]
     once = "--once" in sys.argv
+    if args == ["stream"]:
+        for line in sys.stdin:
+            for row in describe(line):
+                print(row, flush=True)
+        return
     if len(args) != 2 or args[0] not in ("agents", "checks"):
         sys.exit(__doc__)
     mode, where = args[0], os.path.realpath(args[1])

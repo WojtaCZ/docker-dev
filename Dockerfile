@@ -489,6 +489,7 @@ COPY --chmod=755 scripts/claude-usage.sh /usr/local/bin/claude-usage
 COPY --chmod=755 scripts/land.sh       /usr/local/bin/land
 COPY --chmod=755 scripts/dev-agents.sh /usr/local/bin/dev-agents
 COPY --chmod=755 scripts/agent-feed.py /usr/local/bin/agent-feed
+COPY --chmod=755 scripts/dev-queue.sh  /usr/local/bin/dev-queue
 
 # Default user stays ${USER_NAME}; the entrypoint's root phase is inert here.
 # To use the UID/GID remap, start the container as root and let the entrypoint

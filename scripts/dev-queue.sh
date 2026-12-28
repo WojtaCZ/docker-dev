@@ -1,0 +1,180 @@
+#!/usr/bin/env bash
+# dev-queue: hand over feature requests; one unattended Claude session works off each.
+#
+#   dev-queue add "<request>"       queue a request, in your own words ("-" reads stdin)
+#   dev-queue watch                 work the queue in a dev-agents window (writer, checker, checks)
+#   dev-queue run [--once]          work the queue here; --once stops when it is empty
+#   dev-queue list                  every task, its state and what came of it
+#   dev-queue answer <id> "<text>"  answer a blocked task, or tell a failed one what to do; it is queued again
+#
+# One task at a time. A request may touch several repos below the workspace. This script
+# uses no tokens. It does not believe "done": it looks whether the work is on origin.
+# A blocked or failed task is set aside with its question, and the next one starts.
+# The session waits for the 5-hour limit by itself; if this script dies, `run` resumes.
+#
+# Env: DEV_QUEUE_ROOT  workspace (default: /workspace, else this repo or directory)
+#      DEV_NOTIFY_URL  gets a short POST when a task ends (e.g. an ntfy topic URL)
+# State: <workspace>/.claude-notes/queue/<id>/. Tests: tests/unit/dev-queue.sh
+set -uo pipefail
+
+if [ -n "${DEV_QUEUE_ROOT:-}" ]; then ROOT="$DEV_QUEUE_ROOT"
+elif [ -d /workspace ]; then ROOT=/workspace
+else ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"; fi
+ROOT="$(cd "$ROOT" 2>/dev/null && pwd -P)" || { echo "dev-queue: no such directory" >&2; exit 1; }
+Q="$ROOT/.claude-notes/queue"
+MAX_WAIT_MS=19800000   # 5.5 h: waits out the 5-hour limit, not a weekly one
+POLL="${DEV_QUEUE_POLL:-3}"
+
+die() { echo "dev-queue: $*" >&2; exit 1; }
+say() { echo "[$(date +%T)] $*"; }
+state() { cat "$Q/$1/state" 2>/dev/null; }
+end() { # end <id> <state> <note>
+    echo "$3" > "$Q/$1/note"; echo "$2" > "$Q/$1/state"
+    say "task $1: $2. $3"; printf '\a'
+    [ -z "${DEV_NOTIFY_URL:-}" ] || curl -fsS -m 10 --data-raw "task $1 $2: ${3:0:300}" "$DEV_NOTIFY_URL" >/dev/null 2>&1 || true
+}
+
+add() {
+    local text="${1:-}" id=0 d
+    [ "$text" = - ] && text="$(cat)"
+    [ -n "${text//[[:space:]]/}" ] || die 'give the request: dev-queue add "<what you want>"'
+    mkdir -p "$Q" && echo '*' > "$Q/.gitignore" || die "cannot write $Q"
+    for d in "$Q"/[0-9]*/; do [ -d "$d" ] && d="$(basename "$d")" && [ $((10#$d)) -gt "$id" ] && id=$((10#$d)); done
+    while :; do id=$((id + 1)); d="$Q/$(printf %03d "$id")"; mkdir "$d" 2>/dev/null && break; [ -d "$d" ] || die "cannot write $d"; done
+    printf "## Request (the user's exact words)\n\n%s\n" "$text" > "$d/request.md"
+    git rev-parse --show-toplevel > "$d/from" 2>/dev/null || pwd -P > "$d/from"
+    echo queued > "$d/state"
+    echo "queued as $(basename "$d")"
+}
+list() {
+    local d id
+    for d in "$Q"/[0-9]*/; do
+        [ -f "$d/state" ] || continue
+        id="$(basename "$d")"
+        printf '%s  %-8s %s\n' "$id" "$(state "$id")" "$(sed -n 3p "$d/request.md" | cut -c1-90)"
+        [ ! -s "$d/note" ] || sed 's/^/              /' "$d/note"
+    done
+}
+answer() {
+    local id; id="$(printf %03d "$((10#${1:-0}))" 2>/dev/null)"
+    [ -n "${2:-}" ] || die 'usage: dev-queue answer <id> "<text>"'
+    case "$(state "$id")" in blocked|failed) ;; *) die "task $id is not blocked or failed" ;; esac
+    printf '\n## Answer from the user\n\n%s\n' "$2" >> "$Q/$id/request.md"
+    echo "$2" > "$Q/$id/answer"; rm -f "$Q/$id/note"; echo queued > "$Q/$id/state"
+    echo "queued again as $id"
+}
+
+# ------------------------------------------------------------------------- repos
+repos() { find "$ROOT" -maxdepth 4 -name node_modules -prune -o -name .git -type d -printf '%h\n' 2>/dev/null | sort; }
+dirty() { git -C "$1" status --porcelain -- . ':(exclude).claude-notes' ':(exclude).claude' ':(exclude).trail' 2>/dev/null; }
+snapshot() { # sha, branch, checksum of uncommitted changes, path
+    local r
+    while IFS= read -r r; do
+        printf '%s\t%s\t%s\t%s\n' "$(git -C "$r" rev-parse -q --verify HEAD || echo none)" "$(git -C "$r" branch --show-current)" "$(dirty "$r" | cksum | tr -d ' ')" "$r"
+    done < <(repos)
+}
+changed() { snapshot | grep -vxFf "$Q/$1/before"; }
+base_of() {
+    jq -er '.base // empty' "$1/.land.json" 2>/dev/null || git -C "$1" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null | sed 's#^origin/##'
+}
+settle() { # after a task: put the repos back on the branch they were on. 1 = a repo is left dirty
+    local sha branch r was rc=0
+    while IFS=$'\t' read -r sha branch _ r; do
+        if [ -n "$(dirty "$r")" ]; then say "$r has uncommitted changes"; rc=1; continue; fi
+        was="$(awk -F'\t' -v r="$r" '$4 == r { print $2 }' "$Q/$1/before")"
+        [ -z "$was" ] || [ "$was" = "$branch" ] || git -C "$r" switch -q "$was"
+    done < <(changed "$1")
+    return "$rc"
+}
+judge() { # the session says DONE: is it?
+    local sha branch r base note="" bad=""
+    while IFS=$'\t' read -r sha branch _ r; do
+        base="$(base_of "$r")"
+        if [ -n "$(dirty "$r")" ]; then bad+="uncommitted changes in $r; "
+        elif [ ! -f "$r/.land.json" ]; then note+="${r#"$ROOT"/}: on branch $branch, not landed (repo has no .land.json); "
+        elif [ "$sha" = "$(git -C "$r" rev-parse -q --verify "origin/$base")" ]; then note+="${r#"$ROOT"/}: landed ${sha:0:10}; "
+        else bad+="${r#"$ROOT"/}: ${sha:0:10} on $branch is not on origin/$base; "; fi
+    done < <(changed "$1")
+    [ -n "$note$bad" ] || bad="it reported done, but no repo changed"
+    if [ -n "$bad" ]; then end "$1" failed "${bad%; } ${note%; }"; else end "$1" "done" "${note%; }"; fi
+}
+
+# ------------------------------------------------------------------------- one task
+wait_pace() { # 0 if it had to wait
+    local waited=1
+    command -v claude-usage >/dev/null || return 1
+    while claude-usage pace 2>/dev/null | grep -q '^VERDICT=CRITICAL'; do
+        [ "$waited" = 0 ] || say "usage pace is CRITICAL; waiting for the window to reset"
+        waited=0; sleep "${DEV_QUEUE_PACE_POLL:-600}"
+    done
+    return "$waited"
+}
+session() { # session <id> <prompt> : prints the final message; 1 = the session itself failed
+    local d="$Q/$1" how
+    if [ -s "$d/session" ]; then how=--resume; else cat /proc/sys/kernel/random/uuid > "$d/session"; how=--session-id; fi
+    # An API key in the environment would be billed instead of the subscription.
+    ( cd "$ROOT" && env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN CLAUDE_CODE_RETRY_WATCHDOG=1 \
+        CLAUDE_CODE_RETRY_WATCHDOG_MAX_USAGE_LIMIT_WAIT_MS="$MAX_WAIT_MS" CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=3600000 \
+        claude -p "$2" "$how" "$(cat "$d/session")" --permission-mode auto --permission-prompts none \
+        --output-format stream-json --verbose < /dev/null 2> "$d/stderr" ) | tee "$d/last.jsonl" | agent-feed stream >&2
+    jq -ers 'map(select(.type == "result")) | last | if . == null or .is_error then error("failed") else .result // "" end' "$d/last.jsonl" 2>/dev/null
+}
+task() { # 1 = stop the queue
+    local id="$1" d="$Q/$1" prompt out last tries=0
+    say "task $id: $(sed -n 3p "$d/request.md" | cut -c1-100)"
+    [ -f "$d/before" ] && [ ! -s "$d/answer" ] || snapshot > "$d/before"
+    if [ -s "$d/answer" ]; then prompt="The user answered (also in the request file): $(cat "$d/answer")
+Go on with queued task $id, on the branch you left. End with a TASK line."
+    elif [ -s "$d/session" ]; then prompt="You were interrupted. Check the state of the repos, then go on with queued task $id. End with a TASK line."
+    else prompt="Queued task $id. Use the intake skill, section \"Queued tasks\". Nobody is here to answer.
+Request file: $d/request.md
+Queued from: $(cat "$d/from")"; fi
+    rm -f "$d/answer"; echo running > "$d/state"
+    while :; do
+        wait_pace
+        if ! out="$(session "$id" "$prompt")"; then
+            tries=$((tries + 1))
+            if [ "$tries" -ge 2 ]; then
+                echo queued > "$d/state"
+                say "Claude does not run: $(tail -c 300 "$d/stderr") $(tail -n 1 "$d/last.jsonl" | jq -r '.result // empty' 2>/dev/null | cut -c1-300)"
+                return 1
+            fi
+            grep -q 'No conversation found' "$d/stderr" "$d/last.jsonl" && rm -f "$d/session" && prompt="Queued task $id was interrupted and its session is lost. Use the intake skill, section \"Queued tasks\". Look for its branch in the repos first.
+Request file: $d/request.md"
+            continue
+        fi
+        last="$(grep -v '^[[:space:]]*$' <<< "$out" | tail -1 | tr -d '*`\r')"
+        case "$last" in
+            "TASK: DONE"*) judge "$id"; break ;;
+            "TASK: BLOCKED"*) end "$id" blocked "${last#TASK: BLOCKED}"; break ;;
+            "TASK: PAUSED"*) prompt="Go on with queued task $id. End with a TASK line."; wait_pace && continue ;;
+            *) prompt="Your last message had no TASK line. Finish queued task $id, or say why you cannot. End with a TASK line." ;;
+        esac
+        tries=$((tries + 1))
+        [ "$tries" -lt 3 ] || { end "$id" failed "the session kept stopping without a result: ${last:0:200}"; break; }
+    done
+    settle "$id" || { say "stopping: the next task would mix with those changes. Commit or remove them, then start again"; return 1; }
+}
+run() {
+    local d id idle=0
+    command -v claude >/dev/null || die "claude is not on PATH"
+    mkdir -p "$Q"; exec 9> "$Q/.lock"; flock -n 9 || die "already running for $ROOT"
+    while :; do
+        id=""
+        for d in "$Q"/[0-9]*/; do
+            [ -f "$d/state" ] || continue
+            case "$(cat "$d/state")" in queued|running) id="$(basename "$d")"; break ;; esac
+        done
+        if [ -n "$id" ]; then idle=0; task "$id" 9>&- || exit 1; continue; fi
+        [ "${1:-}" != --once ] || return 0
+        [ "$idle" = 1 ] || say "waiting for tasks: dev-queue add \"...\""
+        idle=1; sleep "$POLL"
+    done
+}
+
+case "${1:-}" in
+    add) shift; add "$*" ;; list) list ;; answer) shift; id="${1:-}"; shift; answer "$id" "$*" ;;
+    run) shift; run "$@" ;; watch) DEV_AGENTS_CMD="dev-queue run" exec dev-agents "$ROOT" ;;
+    -h|--help|help|"") sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//' ;;
+    *) die "unknown command '$1' (add|watch|run|list|answer)" ;;
+esac

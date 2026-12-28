@@ -119,8 +119,8 @@ merged PRs through `gh`. None of it goes to Trail.
 In a repo that has opted in, Claude implements a request, has it checked, and merges and
 pushes it without asking. Design: `docs/superpowers/plans/2026-12-27-land-gate.md`.
 
-1. If the request is unclear, large or will run unattended, the `intake` skill first asks its
-   questions and writes `.claude-notes/request.md`: your words, the answers, the acceptance checks.
+1. For anything but a small change, the `intake` skill writes a request file: your words, its
+   assumptions and the pass/fail checks it chose. It asks only when a wrong guess would be costly.
 2. The main session writes the change on a branch. It is the only agent that edits code.
 3. `land verify` runs the repo's own checks and, if configured, flashes and tests the board.
 4. `land check` starts a fresh `checker` agent (Sonnet), which gets the request and the diff and tries to break it.
@@ -148,6 +148,25 @@ is not a security boundary. `DEV_DOCKER=0` keeps the host's Docker socket out of
 Claude must not stop at permission prompts: start it with `claude --permission-mode auto`
 (`dev-agents` does). A probe is pinned by its USB serial, so it needs a readable one; `land
 init` lists what is connected.
+
+In a repo that holds firmware and other code, `"paths": ["fw/"]` in `bench` limits the board
+test to changes below those folders.
+
+### Queue
+
+```bash
+dev-queue add "show the battery level of the controller on the website"
+dev-queue watch                   # works the queue in a dev-agents window
+dev-queue list                    # states, results, open questions
+dev-queue answer 3 "use percent"  # a blocked task goes on
+```
+
+One fresh Claude session per request, one request at a time. A request can span repos below the
+workspace (firmware and its website): give it as **one** request and start the container on the
+folder that holds both. Each repo gets its own branch, tests and checker, and nothing lands
+before all have passed. Repos without `.land.json` end on a branch. The queue checks itself that the
+work is on origin. A task that needs you is set aside with its question. `DEV_NOTIFY_URL` (for
+example an ntfy topic) gets a short message when a task ends; it contains the question or result.
 
 ### Watching the agents
 

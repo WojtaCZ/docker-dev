@@ -40,6 +40,7 @@
 #                          kept apart from the host's ~/.claude so pids and
 #                          sessions of the two never collide. Also holds tmp/, the
 #                          persisted Claude scratchpads
+#   DEV_NOTIFY_URL=<url>   dev-queue POSTs a short message here when a task ends (ntfy topic)
 #   DEV_SCRATCH_DAYS=<n>   prune persisted scratchpads idle for n days (default 14)
 #   DEV_CLIPBOARD=0        don't forward the host display socket (Wayland, else X11);
 #                          without it, images can't be pasted into Claude
@@ -335,6 +336,7 @@ ENV_ARGS=(-e "DEV_WORKSPACE=$WS_MOUNT")
 [ "${DEV_SKIP_UPDATE:-0}" = "1" ] && ENV_ARGS+=(-e DEV_SKIP_UPDATE=1)
 [ "${DEV_TRAIL:-1}" = "0" ] && ENV_ARGS+=(-e DEV_TRAIL=0)
 [ -n "${DEV_SCRATCH_DAYS:-}" ] && ENV_ARGS+=(-e "DEV_SCRATCH_DAYS=$DEV_SCRATCH_DAYS")
+[ -n "${DEV_NOTIFY_URL:-}" ] && ENV_ARGS+=(-e "DEV_NOTIFY_URL=$DEV_NOTIFY_URL")
 # GitHub CLI auth: forward the host's token so `gh` works in a fresh container without
 # `gh auth login` after every rebuild. An explicit GH_TOKEN/GITHUB_TOKEN wins; otherwise
 # ask the host's gh. (Mounting ~/.config/gh would not work: gh usually keeps the token

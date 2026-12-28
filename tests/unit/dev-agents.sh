@@ -23,6 +23,7 @@ printf '%s\n' '{"type":"user","message":{"content":"hidden prompt"}}' \
 out="$(agent-feed agents "$T/my proj" --once)"
 has "names the agent" "checker abcdef12" "$out"; has "shows its commands" "> Bash: make" "$out"; has "shows the verdict" "VERDICT: PASS" "$out"; has "shows a handed-back report" "VERDICT: FAIL def" "$out"
 is "prompt not shown" 0 "$(grep -c 'hidden' <<< "$out")"; is "terminal codes stripped" 0 "$(grep -c $'\033\[2J' <<< "$out")"
+has "reads a stream" "VERDICT: PASS" "$(agent-feed stream < "$sub/agent-abcdef123456.jsonl")"
 echo "mine" > "$LAND_STATE/live/my proj.log"; echo "other" > "$LAND_STATE/live/two.log"; echo "alien" > "$LAND_STATE/live/alien.log"
 out="$(agent-feed checks "$T/my proj" --once)"; has "own repo's checks" mine "$out"; is "not another repo's" 0 "$(grep -c other <<< "$out")"
 out="$(agent-feed checks "$T" --once)"; has "a parent folder shows its repos" other "$out"; is "but no foreign repo" 0 "$(grep -c alien <<< "$out")"
