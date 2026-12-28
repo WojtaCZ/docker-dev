@@ -104,6 +104,25 @@ command -v trail >/dev/null 2>&1 || { say "skipped (trail is not installed)"; ex
 # Tracked files that differ from the index right now (to report only NEW changes).
 dirty() { git -C "$1" diff --name-only 2>/dev/null | sort; }
 
+# Trail's graph builder adds "/graft/" and "/.graft/" to .gitignore of every repo it maps.
+# That leaves each repo dirty, and `land` and `dev-queue` stop at a dirty repo. Keep the
+# entries in .git/info/exclude instead. A block the user has committed stays as it is.
+ungraft() { # <repo>
+    local g="$1/.gitignore" x e rest was
+    grep -qs "^# graft's local " "$g" || return 0
+    was="$(git -C "$1" show :.gitignore 2>/dev/null)"
+    grep "^# graft's local " "$g" | grep -qvxF -- "$was" || return 0
+    x="$(cd "$1" && realpath -m "$(git rev-parse --git-path info/exclude)")" && mkdir -p "${x%/*}" || return 0
+    for e in /graft/ /.graft/; do grep -qsxF "$e" "$x" || echo "$e" >> "$x" || return 0; done
+    # a block is an empty line, the comment and the entry
+    rest="$(WAS="$was" awk 'index($0, "# graft\047s local ") == 1 && !index(ENVIRON["WAS"], $0) { skip = 1; held = 0; next }
+        skip && ($0 == "/graft/" || $0 == "/.graft/") { skip = 0; next }
+        held { print ""; held = 0 } $0 == "" { held = 1; next } { skip = 0; print }' "$g")"
+    if [ -n "$was" ] && [ "$rest" = "$was" ]; then git -C "$1" show :.gitignore > "$g"   # byte for byte
+    elif [ -n "$rest" ]; then printf '%s\n' "$rest" > "$g"
+    else rm -f "$g"; fi
+}
+
 run_trail() { # root args...   -> sets TRAIL_RC; runs in root
     local root="$1"; shift
     ( cd "$root" && trail "$@" >/dev/null 2>&1 </dev/null )
@@ -148,6 +167,9 @@ if [ -n "$top" ]; then
         say "trail $action failed in $top (exit $rc); continuing without it"
         exit 0
     fi
+    ungraft "$top"
+    while IFS= read -r g; do ungraft "$(dirname "$g")"; done < <(
+        find "$top" -mindepth 2 -maxdepth 4 -name .git -not -path '*/node_modules/*' -not -path '*/.git/*' 2>/dev/null)
     after="$(dirty "$top")"
     changed="$(comm -13 <(printf '%s\n' "$before") <(printf '%s\n' "$after") | grep . | tr '\n' ' ')"
     if [ -n "$changed" ]; then
@@ -233,6 +255,14 @@ if [ "$parent_built" -eq 0 ]; then
         index_note="; could not write the root map index"
     fi
 fi
+
+# Also repos further down (<dir>/group/repo): a manual `trail build` may have mapped them.
+for c in "$dir"/*/; do
+    c="${c%/}"
+    if [ -e "$c/.git" ] && ! printf '%s\n' "${active[@]}" | grep -qxF -- "$c"; then continue; fi
+    while IFS= read -r g; do ungraft "$(dirname "$g")"; done < <(
+        find "$c" -maxdepth 4 -name .git -prune -not -path '*/node_modules/*' 2>/dev/null)
+done
 
 msg="set up ${done_n} of ${#active[@]} child repo(s) in $dir"
 [ "$parent_built" -eq 1 ] && msg="parent build done; $msg"

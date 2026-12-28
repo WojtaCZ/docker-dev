@@ -114,6 +114,37 @@ case "$OUT" in *"c1/.gitignore"*) check "folder of repos reports modified tracke
     *) check "folder of repos reports modified tracked files" "mentions c1/.gitignore" "$OUT" ;; esac
 oneline || { echo "FAIL: folder-of-repos output not one line: $OUT" >&2; fails=$((fails+1)); }
 
+# --- the block graft writes into every .gitignore below a folder of repos would leave
+#     each repo dirty, and `land` and `dev-queue` stop at a dirty repo ---
+graft_block() { printf "\n# graft's local graph cache \342\200\224 regenerable, not committed (run \`graft build\`).\n/graft/\n"; }
+mkdir "$T/graft"; for r in none has own; do mkrepo "$T/graft/$r"; done
+printf '\n\na\n\n\nnode_modules' > "$T/graft/has/.gitignore"; graft_block > "$T/graft/own/.gitignore"
+for r in has own; do (cd "$T/graft/$r" && git add .gitignore && git commit -qm gi); done
+graft_block > "$T/graft/none/.gitignore"; graft_block >> "$T/graft/has/.gitignore"
+run "$T/graft"
+for r in none has own; do
+    check "graft's ignore block leaves '$r' clean" "" "$(git -C "$T/graft/$r" status --porcelain)"
+    mkdir "$T/graft/$r/graft"; touch "$T/graft/$r/graft/x"
+    check "graft/ is still ignored in '$r'" "" "$(git -C "$T/graft/$r" status --porcelain)"
+done
+check "a .gitignore made only for graft is removed" no "$([ -e "$T/graft/none/.gitignore" ] && echo yes || echo no)"
+printf 'mine\n' > "$T/graft/none/.gitignore"; graft_block >> "$T/graft/none/.gitignore"; run "$T/graft"
+check "the user's own uncommitted lines stay" "mine" "$(cat "$T/graft/none/.gitignore")"
+mkrepo "$T/graft1"; graft_block > "$T/graft1/.gitignore"; run "$T/graft1"
+check "same in a single repo" "" "$(git -C "$T/graft1" status --porcelain)"
+
+mkdir "$T/deep"; for r in site sub/fw out; do mkrepo "$T/deep/$r"; graft_block > "$T/deep/$r/.gitignore"; done
+touch "$T/deep/out/.no-trail"; run "$T/deep"
+check "a repo two levels down is cleaned too" "" "$(git -C "$T/deep/sub/fw" status --porcelain)"
+check "an opted-out repo is left alone" "?? .gitignore" "$(git -C "$T/deep/out" status --porcelain -- .gitignore)"
+
+settings_block() { printf "\n# graft's local repository settings \342\200\224 not committed.\n/.graft/\n"; }
+mkdir "$T/two"; for r in both one; do mkrepo "$T/two/$r"; done
+{ echo node_modules; graft_block; } > "$T/two/one/.gitignore"; (cd "$T/two/one" && git add -A && git commit -qm gi)
+{ graft_block; settings_block; } > "$T/two/both/.gitignore"; settings_block >> "$T/two/one/.gitignore"; run "$T/two"
+for r in both one; do mkdir "$T/two/$r/.graft"; touch "$T/two/$r/.graft/x"
+    check "graft's settings block leaves '$r' clean" "" "$(git -C "$T/two/$r" status --porcelain)"; done
+
 mkrepo "$T/stdin"; : > "$T/stdin.log"
 : > "$TRAIL_LOG"; echo SECRET-HOOK-INPUT | TRAIL_STDIN_LOG="$T/stdin.log" "$ENSURE" "$T/stdin" >/dev/null 2>&1
 check "hook stdin is not passed on to trail" "" "$(cat "$T/stdin.log")"
