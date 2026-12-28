@@ -103,7 +103,7 @@ judge() { # the session says DONE: is it?
 wait_pace() { # 0 if it had to wait
     local waited=1
     command -v claude-usage >/dev/null || return 1
-    while claude-usage pace 2>/dev/null | grep -q '^VERDICT=CRITICAL'; do
+    while timeout "${DEV_QUEUE_PACE_TIMEOUT:-60}" claude-usage pace 2>/dev/null | grep -q '^VERDICT=CRITICAL'; do
         [ "$waited" = 0 ] || say "usage pace is CRITICAL; waiting for the window to reset"
         waited=0; sleep "${DEV_QUEUE_PACE_POLL:-600}"
     done
