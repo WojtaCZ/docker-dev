@@ -45,7 +45,7 @@ Yours to do, not the user's: when `intake` or a queued task works in a repo with
 `.land.json`, or the user asks. Do it as the first commit on the feature branch; it lands with
 the feature. **Not** when the repo is not the user's own (upstream, fork, someone else's
 project), when its contribution rules want pull or merge requests, or when a push to its base branch deploys, releases or publishes something (look in
-the CI files): then stop at the branch (pushed, if the repo is the user's), say why, and give the `.land.json` you would add.
+the CI files) and the user has not said that checked changes may go live there: then stop at the branch (pushed, if the repo is the user's), say why, and give the `.land.json` you would add.
 
 **Not a git repo:** before you change a file, `git init -b main` in the project's own folder
 (never in a folder of projects), write a `.gitignore` for build output and secrets, commit what

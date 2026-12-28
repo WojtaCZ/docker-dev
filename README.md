@@ -116,11 +116,12 @@ merged PRs through `gh`. None of it goes to Trail.
 
 ## Autonomous landing
 
-In a repo that has opted in, Claude implements a request, has it checked, and merges and
-pushes it without asking. Design: `docs/superpowers/plans/2026-12-27-land-gate.md`.
+Tell Claude in the chat what you want (`dev-agents <folder>`, or plain `claude`); one task or
+several, in one repo or in several below the folder. It looks at the project, asks everything it
+needs **once, before it starts**, and then works alone until the result is checked and pushed. Design: `docs/superpowers/plans/2026-12-27-land-gate.md`.
 
-1. For anything but a small change, the `intake` skill writes a request file: your words, its
-   assumptions and the pass/fail checks it chose. It asks only when a wrong guess would be costly.
+1. For anything but a small change, the `intake` skill writes a request file: your words, your
+   answers, its assumptions and the pass/fail checks it chose.
 2. The main session writes the change on a branch. It is the only agent that edits code.
 3. `land verify` runs the repo's own checks and, if configured, flashes and tests the board.
 4. `land check` starts a fresh `checker` agent (Sonnet), which gets the request and the diff and tries to break it.
@@ -157,22 +158,6 @@ init` lists what is connected.
 In a repo that holds firmware and other code, `"paths": ["fw/"]` in `bench` limits the board
 test to changes below those folders.
 
-### Queue
-
-```bash
-dev-queue add "show the battery level of the controller on the website"
-dev-queue watch                   # works the queue in a dev-agents window
-dev-queue list                    # states, results, open questions
-dev-queue answer 3 "use percent"  # a blocked task goes on
-```
-
-One fresh Claude session per request, one request at a time. A request can span repos below the
-workspace (firmware and its website): give it as **one** request and start the container on the
-folder that holds both. Each repo gets its own branch, tests and checker, and nothing lands
-before all have passed. The queue checks itself that the
-work is on origin. A task that needs you is set aside with its question. `DEV_NOTIFY_URL` (for
-example an ntfy topic) gets a short message when a task ends; it contains the question or result.
-
 ### Watching the agents
 
 Start it in the container, or from the host with
@@ -185,6 +170,13 @@ is a normal Claude session: scroll it, type into it, ask it about its verdict. T
 only reads files. Several projects can run at once, but they share the
 usage limit. Keep one window per repo.
 Ctrl-b n / p switches projects, Ctrl-b z zooms a pane, Ctrl-b d leaves the agents running.
+
+### Without a chat (`dev-queue`)
+
+For scripts and scheduled jobs only; nobody can be asked there. `dev-queue add "<request>"`, then
+`dev-queue run --once` works the list off, one fresh session per request. A request that lacks
+something is set aside with its question (`dev-queue list`, `dev-queue answer <id> "<text>"`).
+`DEV_NOTIFY_URL` gets a short message when a task ends. Do not edit repos in that folder meanwhile.
 
 ## Work notes
 

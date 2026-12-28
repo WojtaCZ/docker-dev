@@ -72,8 +72,8 @@ project so the next session continues instead of rediscovering: `<project>/.clau
 
 ## Before starting
 
-Small clear change: just do it. Any other feature, several repos at once, or a queued task
-(`dev-queue`): skill `intake`. You choose approach, tests and pass/fail checks yourself.
+Small clear change that you can finish alone, to the merge: just do it. Any other task, also a small one
+where a push to main deploys: skill `intake`. Ask everything at once, before you start. You choose approach, tests and pass/fail checks yourself.
 It replaces superpowers' brainstorming and writing-plans unless the user names those.
 
 ## Git and landing changes
