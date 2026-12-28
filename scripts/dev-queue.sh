@@ -115,7 +115,7 @@ status() { # read by the chat after every /clear, so keep it short
         esac
         w=""; [ "$s" != queued ] || w="$(waits "$id")"
         open+="$id  $s${w:+, waits for $w}: $(title "$id")"$'\n'
-        [ "$s" = queued ] || [ "$s" = running ] || open+="       $(tr '\n' ' ' < "$d/note" 2>/dev/null | cut -c1-400)"$'\n'
+        [ "$s" = queued ] || [ "$s" = running ] || open+="       $(tr '\n' ' ' < "$d/note" 2>/dev/null | cut -c1-1200)"$'\n'
     done
     if ! running; then echo "Worker: NOT RUNNING. The user starts it with 'dev-queue run' in the WORKER pane."
     elif [ -s "$Q/hold" ]; then echo "Worker: ON HOLD. $(cat "$Q/hold")"
@@ -191,6 +191,18 @@ snapshot() { # sha, branch, checksum of uncommitted changes, path
         printf '%s\t%s\t%s\t%s\n' "$(git -C "$r" rev-parse -q --verify HEAD || echo none)" "$(git -C "$r" branch --show-current)" "$(dirty "$r" | cksum | tr -d ' ')" "$r"
     done < <(repos)
 }
+heads() { # sha, branch, "moved", path: every local branch
+    local r
+    while IFS= read -r r; do
+        git -C "$r" for-each-ref --sort=-committerdate --format="%(objectname)%09%(refname:short)%09moved%09$r" refs/heads
+    done < <(repos)
+}
+results() { # repos the task changed; also one it left on the old branch after committing to another
+    local c; c="$(changed "$1")"
+    [ -z "$c" ] || printf '%s\n' "$c"
+    [ -f "$Q/$1/heads" ] || return 0
+    heads | grep -vxFf "$Q/$1/heads" | awk -F'\t' -v c="$c" 'BEGIN { n = split(c, l, "\n"); for (i = 1; i <= n; i++) { split(l[i], f, "\t"); seen[f[4]] = 1 } } !seen[$4]++'
+}
 changed() { snapshot | grep -vxFf "$Q/$1/before"; }
 base_of() {
     jq -er '.base // empty' "$1/.land.json" 2>/dev/null || git -C "$1" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null | sed 's#^origin/##'
@@ -208,19 +220,19 @@ pushed() { # is commit $2 of repo $1 on origin? (a branch that lives only here i
     [ -n "$(git -C "$1" branch -r --contains "$2" --list 'origin/*' 2>/dev/null)" ] && echo pushed || echo "NOT PUSHED"
 }
 judge() { # the session says DONE: is it?
-    local sha branch r base how note="" bad=""
+    local sha branch what r base how note="" bad=""
     : > "$Q/$1/result"
-    while IFS=$'\t' read -r sha branch _ r; do
+    while IFS=$'\t' read -r sha branch what r; do
         base="$(base_of "$r")"; how=branch
         [ "$sha" != "$(git -C "$r" rev-parse -q --verify "origin/$base")" ] || how=landed
         printf '%s\t%s\t%s\t%s\n' "$r" "$branch" "$sha" "$how" >> "$Q/$1/result"
-        if [ -n "$(dirty "$r")" ]; then bad+="uncommitted changes in $r; "
+        if [ "$what" != moved ] && [ -n "$(dirty "$r")" ]; then bad+="uncommitted changes in $r; "
         elif ! git -C "$r" remote get-url origin >/dev/null 2>&1; then note+="${r#"$ROOT"/}: on branch $branch, not landed (repo has no remote); "
         elif [ ! -f "$r/.land.json" ]; then note+="${r#"$ROOT"/}: on branch $branch, $(pushed "$r" "$sha"), not landed (repo has no .land.json); "
         elif [ "$how" = landed ]; then note+="${r#"$ROOT"/}: landed ${sha:0:10}; "
         else bad+="${r#"$ROOT"/}: ${sha:0:10} on $branch is not on origin/$base; "; fi
-    done < <(changed "$1")
-    [ -n "$note$bad" ] || bad="it reported done, but no repo changed"
+    done < <(results "$1")
+    [ -n "$note$bad" ] || bad="it reported done, but no repo has a new commit"
     if [ -n "$bad" ]; then end "$1" failed "${bad%; } ${note%; }"; else end "$1" "done" "${note%; }"; fi
 }
 
@@ -260,7 +272,7 @@ builds_on() { # for the prompt: the tasks before this one and what they left
 task() { # 1 = Claude does not run, 2 = leftovers: the next task must not start
     local id="$1" d="$Q/$1" prompt out last tries=0
     say "task $id: $(title "$id" 100)"
-    [ -f "$d/before" ] && [ ! -s "$d/answer" ] || snapshot > "$d/before"
+    [ -f "$d/before" ] && [ ! -s "$d/answer" ] || { snapshot > "$d/before"; heads > "$d/heads"; }
     if [ -s "$d/answer" ]; then prompt="The user answered (also in the request file): $(cat "$d/answer")
 Go on with queued task $id, on the branch you left. End with a TASK line."
     elif [ -s "$d/session" ]; then prompt="You were interrupted. Check the state of the repos, then go on with queued task $id. End with a TASK line."

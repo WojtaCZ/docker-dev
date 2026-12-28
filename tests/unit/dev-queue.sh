@@ -104,6 +104,11 @@ has "cancel names who waits" "005" "$(dev-queue cancel 4)"; dev-queue after 5 >/
 has "a finished task cannot be cancelled" "is done" "$(dev-queue cancel 1 2>&1)"; dev-queue cancel 5 >/dev/null
 go "echo no"; is "cancelled tasks do not run" "echo no" "$(cat "$T/script")"
 
+git -C "$T/ws/plain" switch -q main; dev-queue add back >/dev/null; dev-queue add --after 6 on >/dev/null
+go "$(work plain b6); git push -qu origin b6; git switch -q main; echo 'TASK: DONE'" "echo 'TASK: BLOCKED'"
+is "worker went back to main itself: still done" 'done' "$(st 006)"; has "its branch is known" "on branch b6, pushed" "$(note 006)"; has "also to the next task" "Branch b6, commit" "$(cat "$T/calls")"
+rm -rf "$Qd/006" "$Qd/007"
+
 echo "== the worker in the background =="
 dev-queue add leftovers >/dev/null; dev-queue add next >/dev/null
 printf '%s\n' "echo junk >> \$DEV_QUEUE_ROOT/web/a; echo 'TASK: DONE'" "echo 'TASK: BLOCKED q'" CRASH CRASH "echo 'TASK: BLOCKED r'" > "$T/script"

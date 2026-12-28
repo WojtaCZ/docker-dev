@@ -41,7 +41,7 @@ def describe(line):
                 yield color(code, clean(row))
         elif item.get("type") == "tool_use":
             args = item.get("input") or {}
-            what = next((args[k] for k in ("command", "file_path", "pattern", "description") if args.get(k)), "")
+            what = next((args[k] for k in ("command", "file_path", "pattern", "description", "skill") if args.get(k)), "")
             yield color("36", f"> {clean(item.get('name'))}: {clean(what).splitlines()[0][:200] if what else ''}")
 
 
